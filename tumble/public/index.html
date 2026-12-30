@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Tumble Crown</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="aim" hidden></div>
+
+<header id="top" hidden>
+  <button id="leave">Menu</button>
+  <div id="what"><b></b><small></small></div>
+  <div id="clock"></div>
+</header>
+<div id="feed" aria-live="polite"></div>
+<div id="big" aria-live="assertive"></div>
+<div id="watching" hidden></div>
+<div id="items" hidden>
+  <div id="weapon"><i></i><b></b><small></small></div>
+  <div id="shield"><i>🛡️</i><b></b><small></small></div>
+</div>
+
+<div id="touch" hidden>
+  <div id="stick"><i></i></div>
+  <button data-do="fire">Shoot</button>
+  <button data-do="shield">Shield</button>
+  <button data-do="dive">Dive</button>
+  <button data-do="jump">Jump</button>
+</div>
+
+<form id="join" class="panel">
+  <h1>Tumble Crown</h1>
+  <p>Race, dodge and shove your way through four rounds. Grab the crown at the end to win.</p>
+  <label for="name">Your name</label>
+  <input id="name" maxlength="16" required autocomplete="off">
+  <button class="main">Join</button>
+  <button type="button" class="home">Back to all games</button>
+</form>
+<section id="panel" class="panel" hidden></section>
+<div id="status" role="status" hidden></div>
+
+<script src="shared.js"></script>
+<script src="physics.js"></script>
+<script type="module" src="ui.js"></script>
+</body>
+</html>

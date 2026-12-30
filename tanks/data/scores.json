@@ -1,0 +1,39 @@
+{
+ "players": [
+  {
+   "key": "576536aa3878cbf52156e1a1bdf09b62",
+   "name": "9 2 13",
+   "best": 334.98412169172616,
+   "total": 457.98412169172616,
+   "kills": 2
+  },
+  {
+   "key": "668343ee37702d2d55e6382f9f8b7feb",
+   "name": "Chadarmod",
+   "best": 568,
+   "total": 968.8945154358238,
+   "kills": 8
+  },
+  {
+   "key": "9f23bed6a2fcd96f4a88477a8db2a713",
+   "name": "rara",
+   "best": 627.7768979592262,
+   "total": 917.776897959226,
+   "kills": 6
+  },
+  {
+   "key": "7ff462d8bd582130b8d4acfd90270bfb",
+   "name": "m99",
+   "best": 495,
+   "total": 597.5342770179817,
+   "kills": 5
+  },
+  {
+   "key": "1bd06f560aa85cfe1a1fd43ab2308ccf",
+   "name": "are yrr",
+   "best": 62,
+   "total": 62,
+   "kills": 0
+  }
+ ]
+}

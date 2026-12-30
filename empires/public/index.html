@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mistrees of Defence</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="leaflet/leaflet.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="map"></div>
+
+<header id="top" hidden>
+  <div id="money"><b></b><small></small></div>
+  <div class="stat" id="manpower"><b></b><small>Manpower</small></div>
+  <div class="stat" id="army"><b></b><small>Army</small></div>
+  <div class="stat" id="navy"><b></b><small>Navy</small></div>
+  <div class="stat" id="air"><b></b><small>Air force</small></div>
+  <div class="stat" id="clock"><b></b><small></small></div>
+</header>
+<div id="hint" role="status" hidden></div>
+<div id="alerts" role="alert"><div id="invasion" hidden></div></div>
+<div id="news" aria-live="polite"></div>
+
+<aside id="panel" hidden>
+  <div id="panel-head"><h2></h2><button id="panel-close" aria-label="Close panel">✕</button></div>
+  <div id="panel-body"></div>
+  <form id="chat-form" hidden><input id="chat-text" maxlength="160" autocomplete="off" aria-label="Chat message" placeholder="Say something"><button class="main">Send</button></form>
+</aside>
+<nav id="tabs" hidden>
+  <button data-tab="economy">Economy</button>
+  <button data-tab="research">Research</button>
+  <button data-tab="forces">Forces</button>
+  <button data-tab="lab">Lab</button>
+  <button data-tab="nations">Nations</button>
+  <button data-tab="chat">Chat</button>
+</nav>
+
+<form id="join" class="card">
+  <h1>Mistrees of Defence</h1>
+  <p>Take a real country from millions to trillions. Trade, research, conquer, and let diseases loose on your rivals.</p>
+  <label for="name">Your name</label>
+  <input id="name" maxlength="16" required autocomplete="off">
+  <button class="main">Join</button>
+  <button type="button" class="home">Back to all games</button>
+</form>
+<dialog id="ask"><form method="dialog"><p></p><div class="row"><button value="no">Cancel</button><button value="yes" class="danger"></button></div></form></dialog>
+<dialog id="graph" aria-label="Progress graph">
+  <header><h2>How the match went</h2><button type="button" id="graph-close" aria-label="Close graph">✕</button></header>
+  <div class="row" id="graph-views"></div>
+  <div id="graph-plot"></div>
+  <div id="graph-names"></div>
+</dialog>
+<div id="flash" hidden></div>
+<div id="status" role="status" hidden></div>
+
+<script src="leaflet/leaflet.js"></script>
+<script src="pieces.js"></script>
+<script src="map.js"></script>
+<script src="graph.js"></script>
+<script src="ui.js"></script>
+<script src="net.js"></script>
+</body>
+</html>

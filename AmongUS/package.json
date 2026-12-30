@@ -1,0 +1,12 @@
+{
+  "name": "sus-station",
+  "version": "1.0.0",
+  "description": "Sus Station: a social deduction game in space. Play solo against bots, or with friends on the same Wi-Fi.",
+  "private": true,
+  "scripts": {
+    "start": "node server/server.js"
+  },
+  "engines": {
+    "node": ">=16"
+  }
+}

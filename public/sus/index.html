@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Sus Station</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='22' r='9' fill='%23e0313f'/%3E%3Ccircle cx='16' cy='12' r='8' fill='%23e9eef5'/%3E%3Ccircle cx='16.5' cy='12' r='6' fill='%23142540'/%3E%3Ccircle cx='14.5' cy='12' r='1.4' fill='%23eafcff'/%3E%3Ccircle cx='18.5' cy='12' r='1.4' fill='%23eafcff'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="grain"></div>
+
+<!-- ============ HUD ============ -->
+<div id="hud" class="hidden">
+  <div id="hud-top-left">
+    <div id="taskbar"><div id="taskbar-fill"></div><span>TOTAL TASKS COMPLETED</span></div>
+    <div id="tasklist" class="panel">
+      <button id="tasklist-toggle" title="Show / hide tasks">Tasks</button>
+      <div id="tasklist-items"></div>
+    </div>
+  </div>
+  <div id="hud-top-right">
+    <button class="icon-btn" id="btn-map" title="Map (Tab)">
+      <svg viewBox="0 0 24 24"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M9 4v14M15 6v14" stroke="currentColor" stroke-width="2"/></svg>
+    </button>
+    <button class="icon-btn" id="btn-pause" title="Menu (Esc)">
+      <svg viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1" fill="currentColor"/><rect x="14" y="5" width="4" height="14" rx="1" fill="currentColor"/></svg>
+    </button>
+  </div>
+  <div id="sabotage-banner" class="hidden"></div>
+  <div id="toast-area"></div>
+  <div id="room-name"></div>
+  <div id="actions">
+    <button class="action hidden" id="act-power" data-key="X">
+      <span class="pw-icon">⚡</span>
+      <span class="lbl">POWER</span><span class="cd"></span><kbd>X</kbd>
+    </button>
+    <button class="action hidden" id="act-shift" data-key="G">
+      <svg viewBox="0 0 24 24"><path d="M4 4h16v7a8 8 0 01-16 0z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M7.5 9.5q1.5-1.5 3 0M13.5 9.5q1.5-1.5 3 0M8.5 14q3.5 3 7 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      <span class="lbl">SHIFT</span><span class="cd"></span><kbd>G</kbd>
+    </button>
+    <button class="action hidden" id="act-cam" data-key="C">
+      <svg viewBox="0 0 24 24"><rect x="3" y="7" width="12" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15 11l5-3v8l-5-3z" fill="currentColor"/><path d="M3 4l17 16" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+      <span class="lbl">CAMERA</span><span class="cd"></span><kbd>C</kbd>
+    </button>
+    <button class="action hidden" id="act-sabotage" data-key="F">
+      <svg viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 9-12h-7z" fill="currentColor"/></svg>
+      <span class="lbl">SABOTAGE</span><span class="cd"></span><kbd>F</kbd>
+    </button>
+    <button class="action hidden" id="act-vent" data-key="V">
+      <svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M6 10h12M6 14h12" stroke="currentColor" stroke-width="2"/></svg>
+      <span class="lbl">VENT</span><kbd>V</kbd>
+    </button>
+    <button class="action hidden" id="act-kill" data-key="Q">
+      <svg class="icon-kill" viewBox="0 0 24 24"><path d="M20 3L9 14l1.5 1.5L22 5z" fill="currentColor"/><path d="M9 14l-2 2 1 1-4 4-1-1 4-4 1 1 2-2z" fill="currentColor"/></svg>
+      <svg class="icon-sheriff" viewBox="0 0 24 24"><path d="M12 2l2.9 6.3 6.9.7-5.2 4.6 1.5 6.8L12 17l-6.1 3.4 1.5-6.8L2.2 9l6.9-.7z" fill="currentColor"/></svg>
+      <span class="lbl">KILL</span><span class="cd"></span><kbd>Q</kbd>
+    </button>
+    <button class="action" id="act-report" data-key="R">
+      <svg viewBox="0 0 24 24"><path d="M3 10v4h3l7 5V5L6 10z" fill="currentColor"/><path d="M16 8a5 5 0 010 8M18.5 5.5a8.5 8.5 0 010 13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      <span class="lbl">REPORT</span><kbd>R</kbd>
+    </button>
+    <button class="action" id="act-use" data-key="E">
+      <svg viewBox="0 0 24 24"><path d="M9 11V5a2 2 0 014 0v5h1a2 2 0 012 2v1h0a2 2 0 012 2v3a4 4 0 01-4 4h-3a5 5 0 01-4-2l-3-4a1.6 1.6 0 012.4-2L9 15z" fill="currentColor"/></svg>
+      <span class="lbl">USE</span><kbd>E</kbd>
+    </button>
+  </div>
+  <div id="vent-arrows"></div>
+</div>
+<div id="joystick" class="hidden"><div id="joystick-knob"></div></div>
+
+<!-- ============ Shapeshift picker ============ -->
+<div id="shift-picker" class="overlay hidden">
+  <div class="shift-card">
+    <button class="close-x" id="shift-close" title="Close (Esc)">✕</button>
+    <h2>Shapeshift into…</h2>
+    <p class="shift-note">You'll look exactly like them for 30 seconds. Only once per game, and anyone who sees you change will know.</p>
+    <div class="shift-grid" id="shift-grid"></div>
+  </div>
+</div>
+
+<!-- ============ Map ============ -->
+<div id="map-overlay" class="overlay hidden">
+  <div class="map-frame">
+    <div class="map-head"><span id="map-title">Map</span><button class="close-x" id="map-close" title="Close (Esc)">✕</button></div>
+    <div class="map-canvas-wrap"><canvas id="map-canvas"></canvas><div id="map-sab-buttons"></div></div>
+    <div id="map-status"></div>
+  </div>
+</div>
+
+<!-- ============ Task window ============ -->
+<div id="task-overlay" class="overlay hidden">
+  <div class="task-window">
+    <div class="task-head"><span class="task-title"></span><button class="close-x" id="task-close" title="Close (Esc)">✕</button></div>
+    <div class="task-body"></div>
+    <div class="task-done-stamp">TASK COMPLETE</div>
+  </div>
+</div>
+
+<!-- ============ Main menu ============ -->
+<div id="menu" class="screen hidden">
+  <div class="menu-wrap">
+    <h1 class="logo">SUS<span>STATION</span></h1>
+    <p class="tagline">Trust no one</p>
+    <div class="menu-card">
+      <div class="menu-left">
+        <div class="preview"><img id="preview-avatar" alt="Your character"></div>
+        <button class="ghost-btn customize-btn" id="btn-wardrobe">Customize</button>
+        <label class="name-row"><span>Your name</span><input id="opt-name" maxlength="12" autocomplete="off" spellcheck="false"></label>
+        <div class="swatches" id="opt-colors"></div>
+      </div>
+      <div class="menu-right">
+        <span class="opt-label">Map</span>
+        <div class="map-pick" id="opt-map"></div>
+        <div class="opt-group">
+          <span class="opt-label">Your role</span>
+          <div class="seg" id="opt-role">
+            <button data-v="random">Random</button><button data-v="crew">Crewmate</button><button data-v="sheriff">Sheriff</button><button data-v="imp">Impostor</button>
+          </div>
+        </div>
+        <label class="opt-row toggle chaos-row"><span>Chaos mode<small>Nobody knows who the impostor is, not even the impostor</small></span><input type="checkbox" id="opt-chaos"><i></i></label>
+        <label class="opt-row toggle powers-row"><span>Superpowers<small>Everyone gets one of 8 random powers: speed, camouflage, teleport, x-ray, force field, decoy, clones or hypnosis</small></span><input type="checkbox" id="opt-powers"><i></i></label>
+        <div id="opt-sliders"></div>
+        <div class="imp-note" id="imp-note"></div>
+        <label class="opt-row toggle"><span>Reveal role on eject</span><input type="checkbox" id="opt-confirm"><i></i></label>
+        <label class="opt-row toggle"><span>Sheriff role</span><input type="checkbox" id="opt-sheriff"><i></i></label>
+        <label class="opt-row toggle"><span>Security cameras</span><input type="checkbox" id="opt-cameras"><i></i></label>
+        <label class="opt-row toggle"><span>Shapeshifting</span><input type="checkbox" id="opt-shapeshift"><i></i></label>
+        <label class="opt-row"><span>Volume</span><input type="range" id="opt-volume" min="0" max="1" step="0.05"><b></b></label>
+        <label class="opt-row toggle"><span>Meme sounds<small>Play the meme clips at kills, reports and ejections instead of the horror sounds</small></span><input type="checkbox" id="opt-memes"><i></i></label>
+        <label class="opt-row toggle"><span>Station motion<small>The station rolls gently and lurches when something hits it. Turn off if it makes you feel sick</small></span><input type="checkbox" id="opt-motion"><i></i></label>
+      </div>
+    </div>
+    <div class="menu-actions">
+      <button id="btn-play" class="play-btn">PLAY SOLO</button>
+      <div class="friends-row" id="friends-row">
+        <span class="friends-label">With friends on the same Wi-Fi</span>
+        <div class="play-row">
+          <button id="btn-create" class="play-btn friends small">CREATE LOBBY</button>
+          <button id="btn-join" class="play-btn friends small">JOIN LOBBY</button>
+        </div>
+      </div>
+      <div class="online-note" id="online-note">To play with friends on your Wi-Fi, run <kbd>start.bat</kbd> in the game folder and open the address it prints.</div>
+      <div class="menu-status" id="menu-status"></div>
+      <button id="btn-howto" class="ghost-btn">How to play</button>
+      <button class="ghost-btn" onclick="location.href='/'">Back to all games</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ Wardrobe ============ -->
+<div id="wardrobe" class="overlay hidden">
+  <div class="wardrobe-card">
+    <button class="close-x" id="wardrobe-close" title="Close">✕</button>
+    <h2>Wardrobe</h2>
+    <div class="wardrobe-body">
+      <div class="wardrobe-stage"><canvas id="wardrobe-canvas"></canvas><div class="wardrobe-name" id="wardrobe-name"></div></div>
+      <div class="wardrobe-side">
+        <div class="seg wardrobe-tabs" id="wardrobe-tabs"></div>
+        <div class="wardrobe-grid" id="wardrobe-grid"></div>
+        <div class="wardrobe-hint" id="wardrobe-hint"></div>
+      </div>
+    </div>
+    <div class="wardrobe-actions">
+      <button class="ghost-btn" id="wardrobe-random">🎲 Random</button>
+      <button class="play-btn small" id="wardrobe-done">Done</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ Join a lobby by code ============ -->
+<div id="join" class="overlay hidden">
+  <div class="join-card">
+    <button class="close-x" id="join-close" title="Close">✕</button>
+    <h2>Join a lobby</h2>
+    <p>Type the 4-letter room code shown on the host's screen.</p>
+    <form id="join-form" autocomplete="off">
+      <input id="join-code" maxlength="4" placeholder="ABCD" autocomplete="off" spellcheck="false" autocapitalize="characters">
+      <button type="submit" class="play-btn small" id="join-go">JOIN</button>
+    </form>
+    <div class="join-error" id="join-error"></div>
+  </div>
+</div>
+
+<!-- ============ LAN lobby ============ -->
+<div id="lobby" class="screen hidden">
+  <div class="menu-wrap">
+    <h1 class="logo small">SUS<span>STATION</span></h1>
+    <div class="room-code"><span class="room-code-label">ROOM CODE</span><div class="code-letters" id="lobby-code"></div></div>
+    <div class="lobby-addr" id="lobby-addr"></div>
+    <div class="menu-card lobby-card">
+      <div class="lobby-left">
+        <h3>Players <small id="lobby-count"></small></h3>
+        <div id="lobby-list"></div>
+        <label class="name-row"><span>Your name</span><input id="lobby-name" maxlength="12" autocomplete="off" spellcheck="false"></label>
+        <div class="swatches" id="lobby-colors"></div>
+        <button class="ghost-btn customize-btn" id="lobby-wardrobe">Customize</button>
+      </div>
+      <div class="lobby-right">
+        <h3>Game settings <small id="lobby-host-note"></small></h3>
+        <div class="map-pick" id="lobby-map"></div>
+        <div id="lobby-sliders"></div>
+        <div class="imp-note" id="lobby-imp-note"></div>
+        <label class="opt-row toggle chaos-row"><span>Chaos mode<small>Nobody knows who the impostor is, not even the impostor</small></span><input type="checkbox" id="lobby-chaos"><i></i></label>
+        <label class="opt-row toggle powers-row"><span>Superpowers<small>Everyone gets one of 8 random powers: speed, camouflage, teleport, x-ray, force field, decoy, clones or hypnosis</small></span><input type="checkbox" id="lobby-powers"><i></i></label>
+        <label class="opt-row toggle"><span>Reveal role on eject</span><input type="checkbox" id="lobby-confirm"><i></i></label>
+        <label class="opt-row toggle"><span>Sheriff role</span><input type="checkbox" id="lobby-sheriff"><i></i></label>
+        <label class="opt-row toggle"><span>Security cameras</span><input type="checkbox" id="lobby-cameras"><i></i></label>
+        <label class="opt-row toggle"><span>Shapeshifting</span><input type="checkbox" id="lobby-shapeshift"><i></i></label>
+        <p class="lobby-hint">Empty seats are filled with bots.</p>
+      </div>
+    </div>
+    <div class="lobby-status" id="lobby-status"></div>
+    <div class="menu-actions">
+      <button id="lobby-start" class="play-btn">START GAME</button>
+      <button id="lobby-leave" class="ghost-btn">Leave lobby</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ How to play ============ -->
+<div id="howto" class="overlay hidden">
+  <div class="howto-card">
+    <button class="close-x" data-close="howto">✕</button>
+    <h2>How to play</h2>
+    <div class="howto-cols">
+      <div>
+        <h3>Crewmates</h3>
+        <p>Walk to the stations outlined in <b class="y">yellow</b> and finish your tasks. Report bodies, fix sabotage, and vote out the impostors in meetings.</p>
+        <h3>Impostors</h3>
+        <p>Blend in, fake tasks, eliminate crewmates when nobody is watching, slip through vents and sabotage the ship. Don't get caught!</p>
+        <h3>Sheriff</h3>
+        <p>One crewmate may secretly be the <b class="gold">Sheriff</b>. Press <kbd>Q</kbd> to shoot: an impostor goes down, but shoot a crewmate and the Sheriff dies instead.</p>
+        <h3>⚡ Superpowers</h3>
+        <p>Everyone gets one random superpower, <b>impostors too</b>, so a power never tells you who someone is. Press <kbd>X</kbd> to use it; then it recharges. To keep things even, impostors' kill cooldown is a quarter shorter in this mode.</p>
+        <ul class="powers-list">
+          <li>⚡ <b>Super Speed</b>: run at double speed for 15 seconds.</li>
+          <li>📦 <b>Camouflage</b>: turn into a crate, barrel or plant for up to a minute. Nobody can see or target you until you move (even the cameras are fooled).</li>
+          <li>🌀 <b>Teleport</b>: pick a room on the map and appear there.</li>
+          <li>👁 <b>X-Ray Vision</b>: see through walls, and further, for 20 seconds.</li>
+          <li>🛡 <b>Force Field</b>: a bubble that stops one kill for 20 seconds. You see who tried, and anyone watching does too.</li>
+          <li>🎭 <b>Decoy</b>: leave a copy of yourself standing there for 45 seconds. If anyone attacks it, you're told who.</li>
+          <li>👥 <b>Clone Army</b>: three copies of you run off in different directions for 15 seconds. Who's the real one?</li>
+          <li>💫 <b>Hypnosis</b>: hypnotize the player next to you. At the next meeting their vote copies yours, and they won't know until the votes are shown.</li>
+        </ul>
+        <h3>🌀 Chaos mode</h3>
+        <p>Nobody is told their role, <b>not even the impostors</b>. Everyone gets a <kbd>Q</kbd> button: press it next to someone to take a swing. If you're an impostor, it kills, and only then do you find out what you are. Vents, sabotage and shapeshifting unlock with that first kill. If not, nothing happens… except that anyone nearby saw you try. Only real crewmates' tasks count, and the task bar only moves at meetings.</p>
+        <h3>Shapeshifting</h3>
+        <p>Once per game an impostor can press <kbd>G</kbd> to look exactly like another player for 30 seconds, and frame them. Watch for the purple puff: anyone seen changing shape is an impostor.</p>
+        <h3>Loose specimen</h3>
+        <p>Impostors can sabotage the lab and release an alien <b>specimen</b>. It hunts anyone it sees, impostors included. Run, and hold the containment console in its lab to seal it away. It crawls back on its own after 45 seconds.</p>
+        <h3>Security cameras</h3>
+        <p>Most rooms have a camera; a few are <b>blind spots</b>. The live feeds can only be watched at the <b>security monitors</b> in the camera room (Security, Comms Tower or Control Room): walk up to the desk and press <kbd>E</kbd>. While anyone is watching, every camera glows brighter. A kill on a live camera also gets <b>recorded</b> and played at the next meeting. Impostors can stand beneath a camera and press <kbd>C</kbd> to switch it off for 30 seconds, but anyone who sees them do it, in person or on the monitors, knows who they are.</p>
+        <h3>Pets</h3>
+        <p>Pick one in <b>Customize</b>. Pets can smell a body nearby, even behind walls: they shiver, show a <b>!</b> and run toward it. Watch other players' pets too.</p>
+        <h3>Meetings</h3>
+        <p>Press the red <b>emergency button</b> on the meeting table or report a body. Chat, name a suspect to accuse them, then vote.</p>
+        <h3>Playing with friends</h3>
+        <p>Everyone opens the same address on the same Wi-Fi. The host clicks <b>Create lobby</b> and shares the room code; friends click <b>Join lobby</b> and type it. Bots fill any empty seats.</p>
+      </div>
+      <div>
+        <h3>Controls</h3>
+        <table class="keys">
+          <tr><td><kbd>WASD</kbd> / <kbd>Arrows</kbd></td><td>Move (or hold the mouse / drag on touch)</td></tr>
+          <tr><td><kbd>E</kbd> / <kbd>Space</kbd></td><td>Use, tasks, emergency button, security monitors</td></tr>
+          <tr><td><kbd>R</kbd></td><td>Report a body</td></tr>
+          <tr><td><kbd>Q</kbd></td><td>Kill (impostor), or try your luck in Chaos mode</td></tr>
+          <tr><td><kbd>V</kbd></td><td>Enter or exit a vent (impostor)</td></tr>
+          <tr><td><kbd>C</kbd></td><td>Switch off a camera you're under (impostor)</td></tr>
+          <tr><td><kbd>G</kbd></td><td>Shapeshift into another player (impostor)</td></tr>
+          <tr><td><kbd>X</kbd></td><td>Use your superpower (Superpowers mode)</td></tr>
+          <tr><td><kbd>1</kbd> <kbd>2</kbd></td><td>Travel between vents</td></tr>
+          <tr><td><kbd>F</kbd></td><td>Sabotage map (impostor)</td></tr>
+          <tr><td><kbd>Tab</kbd> / <kbd>M</kbd></td><td>Map</td></tr>
+          <tr><td><kbd>Esc</kbd></td><td>Close window / pause</td></tr>
+        </table>
+      </div>
+    </div>
+    <button class="play-btn small" data-close="howto">Got it</button>
+  </div>
+</div>
+
+<!-- ============ Transitions ============ -->
+<div id="intro" class="screen hidden"></div>
+<div id="meeting-splash" class="screen hidden"></div>
+<div id="kill-overlay" class="screen hidden"></div>
+<div id="awaken" class="awaken hidden"></div>
+<div id="eject" class="screen hidden"><canvas id="eject-canvas"></canvas><div id="eject-text"></div></div>
+<div id="end" class="screen hidden"></div>
+
+<!-- ============ Meeting ============ -->
+<div id="meeting" class="screen hidden">
+  <div id="footage" class="footage hidden">
+    <div class="footage-card">
+      <div class="footage-head"><span id="footage-title"></span><button class="close-x" id="footage-close" title="Close">✕</button></div>
+      <canvas id="footage-canvas"></canvas>
+      <div class="footage-foot"><button class="footage-nav" id="footage-prev">◀</button><span id="footage-caption"></span><span id="footage-count"></span><button class="footage-nav" id="footage-next">▶</button></div>
+    </div>
+  </div>
+  <div class="tablet">
+    <div class="tablet-top">
+      <div class="tablet-title">Who is the Impostor?</div>
+      <button class="footage-btn hidden" id="m-footage"></button>
+      <div class="m-timer" id="m-timer"></div>
+    </div>
+    <div class="tablet-main">
+      <div class="vote-area">
+        <div class="vote-grid" id="m-grid"></div>
+        <div class="tablet-bottom">
+          <button id="m-skip" class="skip-btn"><span class="skip-label">Skip Vote</span><span class="skip-confirm">Tap again to confirm</span></button>
+          <div class="skip-voters" id="m-skipvoters"></div>
+        </div>
+      </div>
+      <div class="chat-box">
+        <div class="chat-log" id="m-chat"></div>
+        <div class="chat-quick" id="m-quick"></div>
+        <form class="chat-form" id="m-form" autocomplete="off">
+          <input id="m-input" maxlength="80" autocomplete="off" spellcheck="false">
+          <button type="submit">Send</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ Pause ============ -->
+<div id="pause" class="overlay hidden">
+  <div class="pause-card">
+    <h2 id="pause-title">Paused</h2>
+    <p class="pause-note" id="pause-note"></p>
+    <label class="opt-row"><span>Volume</span><input type="range" id="pause-volume" min="0" max="1" step="0.05"></label>
+    <label class="opt-row toggle"><span>Meme sounds</span><input type="checkbox" id="pause-memes"><i></i></label>
+    <label class="opt-row toggle"><span>Station motion</span><input type="checkbox" id="pause-motion"><i></i></label>
+    <button class="play-btn small" id="pause-resume">Resume</button>
+    <button class="ghost-btn" id="pause-quit">Quit to menu</button>
+  </div>
+</div>
+
+<script src="js/shared.js"></script>
+<script src="js/map.js"></script>
+<script src="js/nav.js"></script>
+<script src="js/bots.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/characters.js"></script>
+<script src="js/cosmetics.js"></script>
+<script src="js/specimen.js"></script>
+<script src="js/tasks-core.js"></script>
+<script src="js/tasks-canvas.js"></script>
+<script src="js/tasks-dom.js"></script>
+<script src="js/net.js"></script>
+<script src="js/station.js"></script>
+<script src="js/client.js"></script>
+<script src="js/meeting-ui.js"></script>
+<script src="js/kill-fx.js"></script>
+<script src="js/wardrobe.js"></script>
+<script src="js/footage.js"></script>
+<script src="js/security.js"></script>
+<script src="js/render.js"></script>
+<script src="js/input.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+  <meta name="theme-color" content="#0b1020" />
+  <title>GameHub</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🎮</text></svg>" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="bg-fx" aria-hidden="true"><span></span><span></span><span></span></div>
+
+  <!-- ================= HOME ================= -->
+  <div id="home" class="screen">
+    <nav class="topnav">
+      <div class="logo">🎮 Game<span>Hub</span></div>
+      <a class="btn ghost small-btn" href="/" style="margin-left:auto;margin-right:12px">← All games</a>
+      <div class="nav-pill"><span class="live-dot"></span> Free · No downloads · No accounts</div>
+    </nav>
+
+    <header class="hero">
+      <h1>Play together,<br /><span class="grad">from anywhere.</span></h1>
+      <p>Pick a game, share the invite link, and friends join from any computer or phone in seconds.</p>
+    </header>
+
+    <section class="quick card">
+      <div class="q-profile">
+        <div id="me-avatar" class="avatar xl">?</div>
+        <div class="q-fields">
+          <label class="lbl" for="name-input">Your nickname</label>
+          <input id="name-input" maxlength="20" placeholder="e.g. Captain Doodle" autocomplete="off" />
+          <div id="color-row" class="color-row"></div>
+        </div>
+      </div>
+      <div class="q-divider"><span>or</span></div>
+      <div class="q-join">
+        <label class="lbl" for="code-input">Got a room code from a friend?</label>
+        <form id="join-form" class="row">
+          <input id="code-input" class="code-input" maxlength="8" placeholder="ABCDE" autocomplete="off" />
+          <button class="btn primary" type="submit">Join →</button>
+        </form>
+        <label class="check"><input type="checkbox" id="public-check" /> List rooms I create in “Open rooms”</label>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="section-head">
+        <h2>Choose a game</h2>
+        <span class="muted">Create a room, then send the invite link to your friends</span>
+      </div>
+      <div id="games-list" class="games-list"></div>
+    </section>
+
+    <section class="section">
+      <div class="section-head">
+        <h2>Open rooms <span class="live-dot"></span></h2>
+        <span class="muted">Public rooms you can jump straight into</span>
+      </div>
+      <div id="public-rooms" class="public-rooms"></div>
+    </section>
+
+    <footer class="foot">Made for game nights 💜 — share the link, grab some friends, have fun.</footer>
+  </div>
+
+  <!-- ================= ROOM ================= -->
+  <div id="room" class="screen hidden">
+    <header class="room-bar">
+      <div class="logo small">🎮 Game<span>Hub</span></div>
+      <div class="room-title" id="room-title"></div>
+      <div class="room-actions">
+        <button class="btn ghost" id="rules-btn">📖 Rules</button>
+        <button class="btn ghost code-btn" id="copy-code" title="Click to copy the room code"><span class="muted">Room</span> <b id="room-code"></b></button>
+        <button class="btn primary" id="copy-link">👋 Invite friends</button>
+        <button class="btn ghost danger" id="leave-btn">Leave</button>
+      </div>
+    </header>
+    <div id="conn-banner" class="conn-banner hidden">⚠️ Connection lost — reconnecting…</div>
+    <div class="room-grid">
+      <aside class="card players-panel">
+        <div class="panel-title">👥 Players <span id="player-count" class="count"></span></div>
+        <ol id="players" class="players"></ol>
+      </aside>
+      <main id="game" class="game-area"></main>
+      <section class="card chat-panel">
+        <div class="panel-title">💬 Chat</div>
+        <div id="chat-log" class="chat-log"></div>
+        <form id="chat-form" class="chat-form">
+          <input id="chat-input" maxlength="200" placeholder="Say something…" autocomplete="off" />
+          <button class="btn primary send" type="submit" title="Send">➤</button>
+        </form>
+      </section>
+    </div>
+  </div>
+
+  <div id="toasts" class="toasts"></div>
+
+  <script src="io.js"></script>
+  <script src="app.js"></script>
+  <script src="games/maze/logic.js"></script>
+  <script src="games/maze/client.js"></script>
+</body>
+</html>

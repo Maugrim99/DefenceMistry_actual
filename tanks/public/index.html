@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Tank Frontier</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="view"></canvas>
+
+<div id="hud" hidden>
+  <div id="left">
+    <div id="buttons"><button id="leave">Menu</button><button id="scores">Scores</button></div>
+    <div id="health" class="bar"><i></i><b></b></div>
+    <div id="defence" class="bar" title="Defence points absorb damage from the boss"><i></i><b></b></div>
+    <button id="heal" title="Heal to full health (H)"></button>
+    <div id="moves" title="Moves left in this life"></div>
+  </div>
+  <div id="right"><div id="clock"></div><div id="wind"></div><ol id="top5"></ol></div>
+  <div id="boss" hidden><b></b><div class="bar"><i></i></div></div>
+  <div id="feed" aria-live="polite"></div>
+  <div id="big" aria-live="assertive"></div>
+  <div id="shoot"><div id="power" class="bar"><i></i><b></b></div><div id="note"></div><div id="weapons"></div></div>
+  <div id="watching" hidden></div>
+  <div id="pedals" hidden><button data-dir="-1" aria-label="Move left">◀</button><button data-dir="1" aria-label="Move right">▶</button></div>
+</div>
+
+<form id="join" class="panel">
+  <h1>Tank Frontier</h1>
+  <p>Ten random weapons, no turns. Hit other players to earn defence, because you’ll need it when the boss drops in.</p>
+  <label for="name">Your name</label>
+  <input id="name" maxlength="16" required autocomplete="off">
+  <button class="main">Join</button>
+  <button type="button" class="home">Back to all games</button>
+  <div id="best"></div>
+</form>
+<section id="panel" class="panel" hidden></section>
+<div id="turn">Turn your phone sideways for a bigger battlefield</div>
+<div id="status" role="status" hidden></div>
+<script src="shared.js"></script>
+<script type="module" src="ui.js"></script>
+</body>
+</html>

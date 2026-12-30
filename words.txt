@@ -1,0 +1,238 @@
+# Challenge words: one word or phrase per line.
+# Save this file and the new words are used from the next turn on. No restart needed.
+# Blank lines and lines starting with # are ignored. Capitals don't matter when guessing.
+
+# Animals
+cat
+dog
+elephant
+giraffe
+penguin
+octopus
+snake
+spider
+butterfly
+shark
+whale
+rabbit
+turtle
+crocodile
+kangaroo
+monkey
+owl
+peacock
+snail
+jellyfish
+dinosaur
+bee
+camel
+hedgehog
+flamingo
+crab
+bat
+frog
+squirrel
+scorpion
+
+# Food and drink
+pizza
+banana
+ice cream
+hamburger
+watermelon
+pineapple
+carrot
+cupcake
+popcorn
+sandwich
+fried egg
+cheese
+sushi
+donut
+strawberry
+mushroom
+coffee
+spaghetti
+pancakes
+hot dog
+birthday cake
+lollipop
+chocolate
+avocado
+corn
+
+# Objects
+umbrella
+scissors
+toothbrush
+key
+ladder
+candle
+clock
+backpack
+guitar
+piano
+drum
+camera
+telephone
+laptop
+headphones
+light bulb
+chair
+bed
+mirror
+hammer
+paintbrush
+balloon
+kite
+glasses
+wallet
+suitcase
+anchor
+compass
+magnet
+microscope
+telescope
+trophy
+treasure chest
+vacuum cleaner
+washing machine
+toaster
+teapot
+fishing rod
+parachute
+battery
+
+# Places and buildings
+castle
+lighthouse
+beach
+volcano
+island
+bridge
+igloo
+pyramid
+windmill
+hospital
+school
+library
+airport
+cinema
+playground
+farm
+desert
+waterfall
+cave
+Eiffel Tower
+swimming pool
+campfire
+tent
+skyscraper
+zoo
+
+# Transport
+bicycle
+helicopter
+submarine
+train
+rocket
+sailboat
+tractor
+fire truck
+ambulance
+skateboard
+hot air balloon
+motorcycle
+bus
+airplane
+roller coaster
+traffic light
+
+# Nature and weather
+rainbow
+lightning
+snowman
+tornado
+sun
+moon
+cactus
+palm tree
+sunflower
+mountain
+river
+cloud
+earthquake
+solar system
+shooting star
+leaf
+
+# People and characters
+pirate
+ninja
+astronaut
+wizard
+vampire
+zombie
+mermaid
+robot
+superhero
+clown
+chef
+firefighter
+doctor
+king
+princess
+ghost
+alien
+dragon
+unicorn
+cowboy
+scarecrow
+magician
+ballerina
+detective
+Santa Claus
+
+# Actions and activities
+sleeping
+swimming
+fishing
+dancing
+sneezing
+juggling
+skiing
+surfing
+bowling
+boxing
+yoga
+karaoke
+basketball
+tennis
+cricket
+football
+climbing
+haircut
+hide and seek
+tug of war
+weightlifting
+selfie
+
+# Harder ones
+gravity
+time machine
+nightmare
+traffic jam
+Monday
+secret
+jealous
+invisible
+echo
+wifi
+password
+deadline
+love at first sight
+black hole
+brainstorm
+déjà vu
+homework
+power cut

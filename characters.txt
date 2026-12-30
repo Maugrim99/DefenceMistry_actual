@@ -1,0 +1,289 @@
+# Characters for Akinator mode. Save this file and changes apply straight away, no restart needed.
+#
+# To add a character, add a line under [characters]:
+#     Name = every fact that is TRUE, separated by spaces
+# Any fact you leave out counts as "no". Put ? in front if it is debatable, like ?magic
+#
+# To add a question, add a line under [questions]:
+#     shortword = The question to ask?
+# then add that short word to each character it is true for.
+
+[questions]
+real = Is your character a real person?
+male = Is your character male?
+alive = Is your character a real person who is alive today?
+human = Is your character human?
+animal = Is your character an animal, or based on one?
+robot = Is your character a robot or machine?
+monster = Is your character some kind of monster or alien?
+cartoon = Is your character best known from cartoons or animated films?
+anime = Is your character from anime or manga?
+game = Did your character first appear in a video game?
+book = Did your character first appear in a book or story?
+comic = Did your character first appear in a comic?
+movie = Is your character best known from live-action films or TV?
+hero = Is your character a superhero?
+villain = Is your character a villain?
+magic = Does your character use magic?
+fly = Can your character fly?
+powers = Does your character have superhuman powers?
+weapon = Is your character known for using a weapon?
+mask = Does your character usually wear a mask or helmet?
+cape = Does your character usually wear a cape or cloak?
+hat = Is your character known for wearing a hat, cap or crown?
+glasses = Is your character known for wearing glasses?
+beard = Is your character known for having a beard or moustache?
+bald = Is your character bald?
+blonde = Does your character have blonde hair?
+child = Is your character a child or teenager?
+royal = Is your character royalty?
+rich = Is your character known for being very rich?
+marvel = Is your character from Marvel?
+dc = Is your character from DC?
+disney = Is your character from a classic Disney or Pixar film?
+starwars = Is your character from Star Wars?
+potter = Is your character from Harry Potter?
+musician = Is your character famous for music?
+actor = Is your character an actor?
+athlete = Is your character famous for playing a sport?
+football = Is your character famous for football (soccer)?
+cricket = Is your character famous for cricket?
+politics = Is your character a political leader or activist?
+science = Is your character a scientist or inventor?
+artist = Is your character a painter or a writer?
+business = Is your character famous for running a company?
+indian = Is your character from India?
+american = Is your character from the United States?
+british = Is your character from Britain?
+old = Did your character live before the year 1900?
+yellow = Is your character mostly yellow?
+blue = Is your character mostly blue?
+green = Is your character mostly green?
+red = Is red your character's main colour?
+detective = Does your character solve crimes or mysteries?
+space = Is your character linked with outer space?
+ninja = Is your character a ninja or martial artist?
+eats = Is your character famous for loving food?
+sea = Is your character linked with the sea?
+
+[characters]
+# Real people: sport
+Virat Kohli = real male alive human athlete cricket indian beard rich
+MS Dhoni = real male alive human athlete cricket indian
+Sachin Tendulkar = real male alive human athlete cricket indian
+Lionel Messi = real male alive human athlete football beard rich
+Cristiano Ronaldo = real male alive human athlete football rich
+Neymar = real male alive human athlete football ?rich ?beard ?blonde
+Pele = real male human athlete football
+Diego Maradona = real male human athlete football ?beard
+Michael Jordan = real male alive human athlete american bald rich ?business
+LeBron James = real male alive human athlete american beard rich
+Muhammad Ali = real male human athlete american ?politics
+Mike Tyson = real male alive human athlete american bald ?beard
+Usain Bolt = real male alive human athlete
+Serena Williams = real alive human athlete american rich
+Roger Federer = real male alive human athlete rich
+Tiger Woods = real male alive human athlete american hat rich
+Bruce Lee = real male human actor movie ninja ?athlete ?american ?weapon
+
+# Real people: music
+Michael Jackson = real male human musician american hat rich
+Elvis Presley = real male human musician american ?actor
+Freddie Mercury = real male human musician british beard
+Taylor Swift = real alive human musician american blonde rich
+Beyonce = real alive human musician american rich ?blonde
+Rihanna = real alive human musician rich ?business
+Lady Gaga = real alive human musician american blonde ?actor
+Eminem = real male alive human musician american ?blonde ?hat ?beard
+Ed Sheeran = real male alive human musician british ?beard ?glasses
+Justin Bieber = real male alive human musician ?blonde
+Adele = real alive human musician british ?blonde
+Mozart = real male human musician old
+Beethoven = real male human musician old
+A. R. Rahman = real male alive human musician indian
+Lata Mangeshkar = real human musician indian
+
+# Real people: film and TV
+Shah Rukh Khan = real male alive human actor movie indian rich
+Amitabh Bachchan = real male alive human actor movie indian beard glasses ?rich
+Salman Khan = real male alive human actor movie indian ?rich
+Rajinikanth = real male alive human actor movie indian beard ?glasses ?bald
+Deepika Padukone = real alive human actor movie indian
+Priyanka Chopra = real alive human actor movie indian ?american
+Tom Cruise = real male alive human actor movie american rich
+Leonardo DiCaprio = real male alive human actor movie american ?blonde ?beard ?rich
+Dwayne Johnson = real male alive human actor movie american bald athlete rich
+Robert Downey Jr. = real male alive human actor movie american beard ?glasses ?marvel ?rich
+Will Smith = real male alive human actor movie american ?musician ?beard ?rich
+Charlie Chaplin = real male human actor movie british hat beard
+Marilyn Monroe = real human actor movie american blonde
+Emma Watson = real alive human actor movie british ?potter
+Jackie Chan = real male alive human actor movie ninja
+Mr. Bean = male human movie british
+
+# Real people: history, science, business
+Mahatma Gandhi = real male human politics indian glasses bald beard ?old
+Narendra Modi = real male alive human politics indian beard glasses
+Jawaharlal Nehru = real male human politics indian hat ?bald
+Indira Gandhi = real human politics indian
+A. P. J. Abdul Kalam = real male human politics science indian ?space
+Barack Obama = real male alive human politics american
+Donald Trump = real male alive human politics american blonde rich business ?hat
+Abraham Lincoln = real male human politics american old hat beard
+Nelson Mandela = real male human politics
+Winston Churchill = real male human politics british ?hat ?bald ?old
+Queen Elizabeth II = real human royal british hat rich ?politics
+Princess Diana = real human royal british blonde
+Napoleon Bonaparte = real male human politics old hat ?royal
+Julius Caesar = real male human politics old ?bald ?weapon
+Cleopatra = real human politics old royal
+Albert Einstein = real male human science beard ?american ?old
+Isaac Newton = real male human science british old
+Nikola Tesla = real male human science beard ?old ?american
+Marie Curie = real human science ?old
+Stephen Hawking = real male human science british glasses space
+Neil Armstrong = real male human american space mask
+Leonardo da Vinci = real male human artist science old beard
+Vincent van Gogh = real male human artist old beard ?hat
+Pablo Picasso = real male human artist bald ?old
+Frida Kahlo = real human artist
+William Shakespeare = real male human artist british old beard ?bald
+J. K. Rowling = real alive human artist british rich ?blonde ?potter
+Elon Musk = real male alive human business american rich space ?science
+Bill Gates = real male alive human business american rich glasses ?science
+Steve Jobs = real male human business american glasses beard rich ?science
+Mark Zuckerberg = real male alive human business american rich
+Jeff Bezos = real male alive human business american rich bald ?space
+
+# Superheroes and comics
+Spider-Man = male human comic hero powers mask marvel american red ?child ?movie
+Iron Man = male human comic hero fly mask marvel american rich red beard ?robot ?movie ?science ?powers
+Captain America = male human comic hero powers mask marvel american blue blonde weapon ?movie
+Hulk = male comic hero powers marvel green ?human ?monster ?american ?science ?movie
+Thor = male comic hero powers fly weapon cape blonde beard marvel royal ?human ?movie ?magic ?space ?hat
+Black Widow = human comic hero marvel weapon ninja ?movie ?red
+Black Panther = male human comic hero marvel royal mask rich powers ?movie ?animal ?ninja
+Doctor Strange = male human comic hero marvel magic cape beard fly powers american ?movie ?red
+Deadpool = male human comic marvel mask weapon powers red ?hero ?movie ?bald ?ninja
+Wolverine = male human comic hero marvel powers weapon beard ?mask ?yellow ?movie ?animal
+Thanos = male comic villain marvel powers bald space monster ?movie ?weapon
+Loki = male comic villain marvel magic powers royal hat cape weapon ?movie ?human ?green ?space
+Groot = male comic hero marvel space powers monster ?movie
+Batman = male human comic hero dc mask cape rich detective american ?movie ?ninja ?animal ?weapon
+Superman = male comic hero dc fly powers cape blue space american ?human ?monster ?movie ?red ?glasses
+Wonder Woman = comic hero dc powers weapon royal hat ?human ?fly ?movie
+The Flash = male human comic hero dc powers mask red american ?movie ?blonde ?detective ?science
+Aquaman = male comic hero dc powers royal sea weapon ?human ?blonde ?beard ?movie
+Joker = male human comic villain dc american ?movie ?green ?weapon
+Harley Quinn = human villain dc blonde weapon american ?cartoon ?comic ?movie ?hero
+
+# Films, TV and books
+Harry Potter = male human book magic potter british child glasses ?movie ?cape ?fly ?weapon
+Hermione Granger = human book magic potter british child ?movie ?cape ?weapon
+Ron Weasley = male human book magic potter british child ?movie ?cape ?red ?eats ?weapon
+Albus Dumbledore = male human book magic potter british beard glasses ?movie ?cape ?hat ?weapon
+Lord Voldemort = male human book magic potter british villain bald fly powers ?movie ?cape ?monster ?weapon
+Hagrid = male book potter british beard ?human ?movie ?monster ?magic
+Dobby = male book potter magic monster ?movie ?british
+Gandalf = male book magic beard hat weapon ?movie ?human ?cape ?powers
+Frodo Baggins = male book ?movie ?human ?cape ?weapon
+Gollum = male book bald monster ?movie ?villain ?human
+Darth Vader = male human movie starwars villain mask cape weapon powers space ?robot ?magic
+Luke Skywalker = male human movie starwars weapon powers space blonde ?magic
+Yoda = male movie starwars green weapon powers space monster ?bald ?magic ?cape
+Princess Leia = human movie starwars royal space weapon ?powers
+R2-D2 = male movie starwars robot space blue
+Chewbacca = male movie starwars space weapon monster ?animal
+Sherlock Holmes = male human book british detective hat old ?movie ?cape ?real
+James Bond = male human book british weapon ?movie ?detective
+Dracula = male book villain monster powers cape fly royal ?movie ?human ?old ?magic
+Frankenstein's Monster = male book monster ?movie ?green ?human ?villain ?old ?bald
+Robin Hood = male human book british weapon hat green old ?cartoon ?real ?movie ?disney
+Tarzan = male human book ?disney ?cartoon ?movie ?british
+Indiana Jones = male human movie american hat weapon
+Jack Sparrow = male human movie hat beard sea weapon ?british ?disney
+Terminator = male movie robot weapon powers american ?human ?glasses ?villain
+King Kong = male movie animal monster powers
+Godzilla = movie animal monster powers sea ?male ?villain ?green
+E.T. = male movie monster space bald powers ?child ?fly
+Walter White = male human movie american bald glasses beard hat villain science ?rich
+Eleven = human movie american child powers bald eats
+Jon Snow = male human book weapon beard cape ?movie ?royal
+Daenerys Targaryen = human book royal blonde ?movie ?powers ?villain ?fly
+Katniss Everdeen = human book weapon child ?movie ?american
+Barbie = human blonde american ?cartoon ?movie ?rich
+Santa Claus = male human beard hat red magic ?fly ?old ?book ?real ?glasses ?powers
+
+# Cartoons
+Mickey Mouse = male animal cartoon american ?disney ?red
+Donald Duck = male animal cartoon hat american ?disney ?blue ?sea
+Goofy = male animal cartoon hat american ?disney
+Winnie the Pooh = male animal book yellow eats british ?cartoon ?disney ?red
+Tom (Tom and Jerry) = male animal cartoon american ?blue ?villain
+Jerry (Tom and Jerry) = male animal cartoon american eats
+Bugs Bunny = male animal cartoon american eats
+Scooby-Doo = male animal cartoon american eats detective
+Garfield = male animal comic american eats ?cartoon
+Snoopy = male animal comic american ?cartoon
+SpongeBob SquarePants = male cartoon yellow sea ?animal ?american ?monster ?hat
+Patrick Star = male animal cartoon sea eats
+Homer Simpson = male human cartoon american yellow bald eats
+Bart Simpson = male human cartoon american yellow child ?blonde
+Peppa Pig = animal cartoon british child ?red
+Shrek = male monster cartoon green ?book ?eats
+Minions = male cartoon yellow glasses bald eats ?monster ?villain ?human
+Dora the Explorer = human cartoon child ?american
+Ben 10 = male human cartoon child american powers green ?hero ?space ?monster
+Chhota Bheem = male human cartoon child indian powers eats ?hero
+Motu = male human cartoon indian eats beard ?comic ?red
+Elsa = human cartoon disney royal magic powers blonde blue ?cape
+Simba = male animal cartoon disney royal ?child
+Nemo = male animal cartoon disney sea child
+Buzz Lightyear = male cartoon disney space robot mask ?human ?fly ?weapon ?green
+Woody = male cartoon disney hat american ?human
+Cinderella = human book blonde ?cartoon ?disney ?royal ?blue
+Snow White = human book royal ?cartoon ?disney ?child
+Ariel = cartoon disney royal sea child ?human ?book ?red ?animal
+Aladdin = male human book ?cartoon ?disney ?hat ?royal
+Genie = male disney cartoon magic powers blue beard fly bald ?book ?monster
+Moana = human cartoon disney sea child ?royal
+Pinocchio = male book child ?cartoon ?disney ?hat ?human
+Peter Pan = male human book child fly british hat green ?cartoon ?disney ?weapon ?magic
+
+# Anime
+Goku = male anime powers fly ninja eats ?human ?monster ?cartoon ?comic ?space ?hero
+Vegeta = male anime powers fly ninja royal ?human ?monster ?cartoon ?comic ?space ?villain ?blue
+Naruto = male human anime powers ninja blonde child eats ?cartoon ?comic ?magic ?yellow ?weapon
+Sasuke Uchiha = male human anime powers ninja weapon child ?cartoon ?comic ?villain ?cape ?blue
+Monkey D. Luffy = male human anime powers sea hat child eats ?cartoon ?comic ?red
+Roronoa Zoro = male human anime sea weapon green ?cartoon ?comic ?powers
+Light Yagami = male human anime villain child ?cartoon ?comic ?powers ?weapon
+L (Death Note) = male human anime detective eats ?cartoon ?comic
+Eren Yeager = male human anime powers child monster ?cartoon ?comic ?villain ?weapon
+Saitama = male human anime powers bald cape hero ?cartoon ?comic ?yellow ?ninja
+Doraemon = male anime animal robot blue eats ?cartoon ?comic ?fly ?powers
+Nobita = male human anime child glasses ?cartoon ?comic ?yellow
+Shinchan = male human anime child ?cartoon ?comic ?red
+Sailor Moon = human anime magic powers child blonde royal hero ?cartoon ?comic
+Pikachu = male game animal yellow powers ?anime ?cartoon ?monster
+Ash Ketchum = male human anime child hat ?cartoon ?game
+
+# Video games
+Mario = male human game hat beard red ?cartoon
+Luigi = male human game hat beard green ?cartoon
+Princess Peach = human game royal blonde hat ?cartoon
+Bowser = male game villain monster royal ?animal ?green ?cartoon
+Yoshi = male game animal green eats ?monster ?cartoon
+Donkey Kong = male game animal eats ?villain ?cartoon ?red
+Sonic the Hedgehog = male game animal blue powers ?cartoon ?child
+Pac-Man = male game yellow eats ?bald ?monster ?cartoon
+Link = male game weapon hat green blonde ?human ?child
+Lara Croft = human game weapon british rich
+Kratos = male game weapon bald beard powers ?human ?villain ?red
+Master Chief = male human game mask weapon green space ?robot ?powers
+Steve (Minecraft) = male human game weapon ?beard ?blue
+Creeper (Minecraft) = game monster green villain ?male
+Kirby = male game eats fly powers space ?monster ?animal
+Scorpion (Mortal Kombat) = male game ninja mask yellow weapon powers ?human ?villain ?monster ?fly
+
+# Characters taught by players

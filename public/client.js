@@ -128,6 +128,8 @@ $('pick-empires').onclick = () => { location.href = '/empires/'; };
 $('pick-tumble').onclick = () => { location.href = '/tumble/'; };
 $('pick-tanks').onclick = () => { location.href = '/tanks/'; };
 $('pick-prehunted').onclick = () => { location.href = '/prehunted/'; };
+$('pick-flank').onclick = () => { location.href = '/flank/'; };
+$('pick-siege').onclick = () => { location.href = '/siege/'; };
 $('pick-wall').onclick = () => { location.href = '/barricade/'; };
 $('pick-sus').onclick = () => { location.href = '/sus/'; };
 document.querySelectorAll('.to-menu').forEach(b => {

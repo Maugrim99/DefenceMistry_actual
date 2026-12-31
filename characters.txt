@@ -287,3 +287,4 @@ Kirby = male game eats fly powers space ?monster ?animal
 Scorpion (Mortal Kombat) = male game ninja mask yellow weapon powers ?human ?villain ?monster ?fly
 
 # Characters taught by players
+BTS = real male alive human ?animal ?robot ?anime ?game ?book ?comic ?movie ?hero ?powers ?weapon ?mask ?cape ?glasses ?bald blonde ?child ?royal rich ?marvel ?dc ?starwars ?potter musician ?cricket ?politics ?science ?artist ?yellow ?blue ?green ?red ?space ?eats ?sea

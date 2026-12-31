@@ -91,6 +91,12 @@ const Sound = (() => {
     o.start(t0); o.stop(t0 + dur + 0.05);
   }
 
+  // A snake's hiss: breath through a narrow gap, swelling and dying away.
+  function hiss(dur, vol, delay = 0) {
+    noise({ dur, vol, freq: 5200, to: 3600, q: 0.8, attack: dur * 0.25, delay, rev: 0.5 });
+    noise({ dur: dur * 0.9, vol: vol * 0.5, freq: 1500, to: 900, q: 1.1, attack: dur * 0.2, delay, rev: 0.6 });
+  }
+
   function noise({ dur = 0.2, vol = 0.3, freq = 1000, to = null, q = 1, type = 'bandpass', delay = 0, attack = 0, rev = 0 }) {
     const c = ensure(); if (!c) return;
     const t0 = c.currentTime + delay;
@@ -238,6 +244,17 @@ const Sound = (() => {
       noise({ dur: 0.08, vol: 0.4, freq: 2500, q: 1, rev: 0.4 });
       thump(0.7, 0.05);
     },
+    // The power comes back: a clunk and a rising hum.
+    powerUp() {
+      thump(0.5);
+      tone({ freq: 40, to: 240, dur: 0.9, type: 'sawtooth', vol: 0.07, rev: 0.5 });
+      noise({ dur: 0.06, vol: 0.25, freq: 3000, q: 1, rev: 0.3, delay: 0.05 });
+    },
+    // The heart sensor: thin electronic blips, nothing like the deep heartbeat of being afraid.
+    sensor(k = 0.5) { tone({ freq: 1180, dur: 0.045, type: 'sine', vol: 0.018 + 0.03 * k }); },
+    sensorRace() { tone({ freq: 1560, dur: 0.045, type: 'square', vol: 0.022 }); tone({ freq: 1320, dur: 0.045, type: 'square', vol: 0.02, delay: 0.12 }); },
+    flatline() { tone({ freq: 990, dur: 1.9, type: 'sine', vol: 0.075, attack: 0.01, rev: 0.2 }); },
+    torch() { noise({ dur: 0.02, vol: 0.3, freq: 3200, q: 2 }); noise({ dur: 0.015, vol: 0.2, freq: 1900, q: 2, delay: 0.05 }); },
     flicker() { noise({ dur: 0.05, vol: 0.12, freq: 4000, q: 2, rev: 0.2 }); tone({ freq: 120, dur: 0.06, type: 'square', vol: 0.03 }); },
     glitch() {
       for (let i = 0; i < 7; i++) {
@@ -299,15 +316,31 @@ const Sound = (() => {
       tone({ freq: 1800, to: 260, dur: 0.22, type: 'square', vol: 0.08, rev: 0.4 });
       noise({ dur: 0.18, vol: 0.25, freq: 3000, to: 800, q: 1.2 });
     },
+    // The snake breaks out: glass goes, something huge hits the floor, and a long hiss fills the station.
     specRoar() {
-      noise({ dur: 1.2, vol: 0.5, freq: 420, to: 110, type: 'lowpass', rev: 0.6 });
-      voice({ freqs: [140, 148], dur: 1.1, vol: 0.12, lp: [1500, 1200, 200], glide: 0.4, dist: 0.6, rev: 0.6 });
+      noise({ dur: 0.4, vol: 0.4, freq: 5200, type: 'highpass', rev: 0.6 });
+      thump(1.1, 0.15);
+      hiss(2.4, 0.34, 0.3);
+      voice({ freqs: [38, 41], dur: 2.6, vol: 0.16, attack: 0.2, lp: [240, 420, 90], glide: 0.7, dist: 0.5, rev: 0.8 });
     },
+    // Close by: a low hiss over a deep, dry rattle.
     specGrowl() {
-      tone({ freq: 92, to: 64, dur: 0.7, type: 'sawtooth', vol: 0.08, rev: 0.4 });
-      noise({ dur: 0.55, vol: 0.12, freq: 300, type: 'lowpass' });
+      hiss(1.3, 0.13);
+      for (let i = 0; i < 16; i++) noise({ dur: 0.022, vol: 0.11 * (0.5 + i / 20), freq: 340 + (i % 3) * 60, q: 4, delay: 0.1 + i * 0.052 * (1 - i * 0.012), rev: 0.35 });
+      tone({ freq: 46, to: 34, dur: 1.2, type: 'sawtooth', vol: 0.06, rev: 0.5 });
     },
-    specScreech() { screech(0.8, 0, 1600); },
+    // It strikes, or has seen you: a spitting hiss that jumps out of nowhere.
+    specScreech() {
+      hiss(0.9, 0.42);
+      noise({ dur: 0.16, vol: 0.5, freq: 3400, to: 900, q: 0.8, rev: 0.5 });
+      screech(0.35, 0, 1240);
+      thump(0.7);
+    },
+    // Its belly dragging over the floor.
+    specSlide(k = 1) {
+      noise({ dur: 0.62, vol: 0.34 * k, freq: 620, to: 380, q: 0.9, attack: 0.22, rev: 0.35 });
+      noise({ dur: 0.5, vol: 0.1 * k, freq: 3100, to: 2200, q: 1.4, attack: 0.18, delay: 0.06, rev: 0.25 });
+    },
     shift() {
       noise({ dur: 0.45, vol: 0.3, freq: 300, to: 3000, q: 2, rev: 0.4 });
       tone({ freq: 300, to: 1200, dur: 0.3, type: 'square', vol: 0.04 });
@@ -378,7 +411,8 @@ const Sound = (() => {
   };
 
   let unlocked = false;
-  function play(name) { if (sfx[name]) { try { sfx[name](); } catch (e) { /* audio is optional */ } } }
+  // k: for the few that change with how close or strong something is, 0 to 1.
+  function play(name, k) { if (sfx[name]) { try { sfx[name](k); } catch (e) { /* audio is optional */ } } }
 
   // ---------- the station's background: a low hum, moving air, and a heartbeat when things get tense ----------
   const amb = { nodes: null, tension: 0, target: 0, pulse: 0, ghost: false, timer: 0, nextBeat: 0 };

@@ -59,6 +59,7 @@ input:focus { border-color: var(--bg2); }
 .card:nth-child(7) svg { background: #ff8f6b; }
 .card:nth-child(8) svg { background: #8fc4ff; }
 .card:nth-child(9) svg { background: #ffc37a; }
+.card:nth-child(10) svg { background: #000; }
 .scribble { stroke-dasharray: 420; animation: scribble 3.5s ease-in-out infinite; }
 @keyframes scribble { 0% { stroke-dashoffset: 420; } 60%, 90% { stroke-dashoffset: 0; } 100% { stroke-dashoffset: -420; } }
 .floaty { animation: bob 3s ease-in-out infinite; }

@@ -1,0 +1,6 @@
+'use strict';
+// Can the server keep up? Ten players against 300 zombies on Hard, for five minutes of game time. Each step stands for 50 ms and should take under 15.
+const { createGame } = require('../game'), { createBots } = require('./bot'), { random } = require('../public/shared'), rnd = random(3), g = createGame({ level: 'hard', rnd }), B = createBots(g, 10, { rnd, skill: 0.6 }), took = [];
+for (const b of B.bots) b.h.immortal = true; let most = 0, bots = 0;
+for (let i = 0; i < 6000 && g.phase !== 'over'; i++) { if (g.time > 0) while (g.horde.list.length < 300) { const r = g.holdout().roads; g.horde.fromRoad(g.director.pick(), r[i % r.length], rnd() * 20); } const a = performance.now(); B.step(0.05); const b = performance.now(); bots += b - a; g.step(0.05); g.horde.pack(); if (i % 2 === 0) JSON.stringify(g.snapshot()); took.push(performance.now() - b); most = Math.max(most, g.horde.list.length); g.horde.kills.length = g.horde.news.length = g.blood.length = 0; }
+const l = took.slice(100).sort((a, b) => a - b), at = (k) => l[Math.floor(l.length * k)]; console.log(`${most} zombies, ${took.length} steps: usually ${at(0.5).toFixed(1)} ms, 99% under ${at(0.99).toFixed(1)} ms, slowest ${l[l.length - 1].toFixed(1)} ms. Kills: ${g.everyone().reduce((a, h) => a + h.kills, 0)}`); process.exit(at(0.99) < 15 ? 0 : 1);

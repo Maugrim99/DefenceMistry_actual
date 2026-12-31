@@ -2,6 +2,7 @@
 // node prehunted/test/load.js [players] [seconds]: scripted players on a real server, measuring its effort
 const http = require('http');
 const { WebSocketServer, WebSocket } = require('ws');
+require('../public/shared').S.stampede.first = 14; // so that mammoths are running while it measures
 const count = +process.argv[2] || 20, seconds = +process.argv[3] || 25;
 const realInterval = global.setInterval, spent = [];
 global.setInterval = (f, ms) => realInterval(() => { const t = process.hrtime.bigint(); f(); spent.push(Number(process.hrtime.bigint() - t) / 1e6); }, ms); // times the server's own loop
@@ -18,7 +19,9 @@ server.listen(0, () => {
     spent.sort((a, b) => a - b);
     const mean = spent.reduce((a, b) => a + b, 0) / spent.length, kb = bots.map((b) => b.bytes / 1024 / seconds), ran = Math.min(...bots.map((b) => b.updates)) / seconds;
     console.log(`${count} players: ${mean.toFixed(2)} ms per update on average, 99% under ${spent[Math.floor(spent.length * 0.99)].toFixed(1)} ms; ${ran.toFixed(1)} updates a second; ${(kb.reduce((a, b) => a + b, 0) / count).toFixed(1)} KB/s each, most ${Math.max(...kb).toFixed(1)}`);
-    const ok = ran >= 12 && mean < 10 && Math.max(...kb) < 40 && bots.every((b) => b.ws.readyState === 1);
+    const herd = bots.every((b) => b.seen.rumble), same = bots.every((b) => b.world.solids.length === bots[0].world.solids.length);
+    console.log(`a stampede came: ${herd}; everyone has the same trees and stones: ${same}`);
+    const ok = herd && same && ran >= 12 && mean < 10 && Math.max(...kb) < 40 && bots.every((b) => b.ws.readyState === 1);
     console.log(ok ? 'all good' : 'FAILED');
     process.exit(ok ? 0 : 1);
   }, 7000 + seconds * 1000);

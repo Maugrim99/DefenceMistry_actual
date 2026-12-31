@@ -64,7 +64,7 @@ const Security = (() => {
         drawCrew(g, f.x, f.y, d.color, { facing: f.facing, moving: f.moving, walk: f.walk, cos: d.cos, t: t + f.owner });
       }
       const sp = Client.spec;
-      if (sp && inRoom(sp.x, sp.y)) drawSpecimen(g, sp.x, sp.y, sp.facing, t, sp.mode, 1.35);
+      if (sp) { g.save(); g.translate(0, 12); drawSnake(g, sp.body, 1, (p) => inRoom(p.x, p.k)); g.restore(); }
       g.restore();
       // the CCTV look: green tint, scanlines, a little static and a vignette
       g.fillStyle = 'rgba(60,255,140,0.06)'; g.fillRect(x, y, w, h);

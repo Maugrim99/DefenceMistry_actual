@@ -6,6 +6,7 @@
     last = now;
     const frozen = Client.mode === 'solo' && Client.paused;
     if (Client.mode === 'solo' && !frozen) LocalNet.tick(dt);
+    Input.update();
     Client.update(frozen ? 0 : dt);
     MeetingUI.update(dt);
     Renderer.draw(frozen ? 0 : dt);

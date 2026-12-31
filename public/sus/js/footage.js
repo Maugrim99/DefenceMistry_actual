@@ -3,6 +3,7 @@ const Footage = (() => {
   const $ = (id) => document.getElementById(id);
   const FPS = 10; // the engine records ten frames a second
   let clips = [], idx = 0, raf = 0, t0 = 0;
+  let snake = null, snakeAt = 0; // the specimen, if it's in shot, sliding along as the clip plays
 
   function open(list) {
     clips = list || [];
@@ -16,13 +17,13 @@ const Footage = (() => {
   }
   function show(i) {
     idx = (i + clips.length) % clips.length;
-    const c = clips[idx];
-    $('footage-title').textContent = `📼 ${c.room.toUpperCase()} CAMERA`;
-    $('footage-caption').textContent = `${Client.players[c.victim].name} died here. Watch closely…`;
+    const c = clips[idx], who = Client.players[c.victim].name;
+    $('footage-title').textContent = c.helmet ? '🎥 HELMET CAMERA' : `📼 ${c.room.toUpperCase()} CAMERA`;
+    $('footage-caption').textContent = !c.helmet ? `${who} died here. Watch closely…` : c.how === 'shot' ? `The last thing ${who} saw: the Sheriff's gun.` : c.how === 'misfire' ? `${who} was the Sheriff, and fired at someone innocent.` : `The last thing ${who} saw. Watch closely…`;
     $('footage-count').textContent = clips.length > 1 ? `${idx + 1} / ${clips.length}` : '';
     $('footage-prev').classList.toggle('hidden', clips.length < 2);
     $('footage-next').classList.toggle('hidden', clips.length < 2);
-    t0 = performance.now();
+    t0 = performance.now(); snake = null;
     cancelAnimationFrame(raf);
     raf = requestAnimationFrame(frame);
   }
@@ -37,17 +38,37 @@ const Footage = (() => {
     });
   }
 
+  // The victim's helmet camera, a few frames a second like the cheap thing it is.
+  let small = null, smallAt = 0;
+  function helmet(c, cv, now) {
+    const dpr = Math.min(2, window.devicePixelRatio || 1), W = Math.round(cv.clientWidth * dpr), H = Math.round(cv.clientHeight * dpr);
+    if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; smallAt = 0; }
+    if (now - smallAt < 60 || !W || !window.FP) return;
+    smallAt = now;
+    if (!small) { small = document.createElement('canvas'); small.width = FP.HELMET.W; small.height = FP.HELMET.H; }
+    const el = Math.max(0, now - t0) / 1000, s = el % FP.HELMET.end, g = cv.getContext('2d');
+    FP.helmet(c, small.getContext('2d'), s);
+    const k = Math.max(W / small.width, H / small.height), w = small.width * k, h = small.height * k;
+    g.setTransform(1, 0, 0, 1, 0, 0); g.imageSmoothingEnabled = true; g.drawImage(small, (W - w) / 2, (H - h) / 2, w, h);
+    const vg = g.createRadialGradient(W / 2, H / 2, H * 0.3, W / 2, H / 2, W * 0.62);
+    vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.9)'); g.fillStyle = vg; g.fillRect(0, 0, W, H);
+    g.scale(dpr, dpr); g.font = '600 15px Rajdhani, "Segoe UI", sans-serif'; g.textBaseline = 'top'; g.fillStyle = 'rgba(235,238,245,0.85)';
+    g.textAlign = 'left'; g.fillText(`HELMET · ${Client.players[c.victim].name.toUpperCase()}`, 14, 13);
+    g.textAlign = 'right'; g.fillText(s > FP.HELMET.hit ? 'NO PULSE' : 'LIVE', W / dpr - 14, 13);
+  }
+
   function frame(now) {
     if ($('footage').classList.contains('hidden')) return;
     if ($('meeting').classList.contains('hidden')) return close();
     const c = clips[idx];
     const cv = $('footage-canvas');
+    if (c.helmet) { helmet(c, cv, now); raf = requestAnimationFrame(frame); return; }
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const W = cv.clientWidth, H = cv.clientHeight;
     if (cv.width !== Math.round(W * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
     const g = cv.getContext('2d');
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const el = (now - t0) / 1000;
+    const el = Math.max(0, now - t0) / 1000; // (a frame's time can be from just before the clip was opened)
     // Play the clip, hold on the last frame for a moment, then loop.
     const len = c.frames.length / FPS + 1.2;
     const f = Math.min(c.frames.length - 1, (el % len) * FPS);
@@ -67,7 +88,16 @@ const Footage = (() => {
     if (f >= c.kill) drawBody(g, c.body[0], c.body[1], victim.color, c.body[2], victim.cos);
     if (c.frames.length) {
       for (const [id, x, y, fc, mv, look, camo] of at(c, f).sort((a, b) => a[2] - b[2])) {
-        if (id === -1) { drawSpecimen(g, x, y, fc, el, mv ? 1 : 2, 1.35); continue; }
+        if (id === -1) {
+          const now = el % len;
+          if (!snake || now < snakeAt) {
+            // It came from somewhere: lay its body out behind it before the clip begins.
+            snake = new SnakeBody(x - fc * 300, y); snakeAt = now; snake.free = true;
+            for (let i = 0; i < 90; i++) snake.step(1 / 30, x - fc * 300 * (1 - Math.min(1, i / 70)), y, 1);
+          }
+          snake.step(Math.min(0.1, now - snakeAt), x, y, mv ? 1 : 2); snakeAt = now;
+          drawSpecimen(g, x, y, fc, el, mv ? 1 : 2, 1.35, snake); continue;
+        }
         if (camo >= 0) { MAP.drawProp(g, CAMO_PROPS[camo] || 'boxes', x, y, id % 3); continue; }
         // The camera sees disguises too.
         const p = Client.players[look >= 0 ? look : id];

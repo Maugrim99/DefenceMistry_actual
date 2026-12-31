@@ -1,7 +1,7 @@
 'use strict';
 // A scripted player for the tests only, never for the real game. It uses the real movement code and the same
 // messages as a browser, and aims about as well as an average person.
-const { S, HUNTERS, sizeOf, angle, lavaAt } = require('../public/shared');
+const { S, HUNTERS, sizeOf, angle, lavaAt, breakSolid, rockAt } = require('../public/shared');
 const Physics = require('../public/physics');
 
 // send(message) goes to the server. skill: how far off its aim is, in radians.
@@ -18,6 +18,7 @@ function createBot(id, world, seconds, send, rnd = Math.random, skill = 0.045) {
     else if (type === 'held' && m.id === id) bot.held = m.by != null;
     else if (type === 'held' && m.by === id) b.carrying = true;
     else if (type === 'held') b.carrying = false;
+    else if (type === 'broke') breakSolid(world, m.id);
     else if (type === 'die' && m.id === id) bot.placed = false;
     else if (type === 'grew' && m.id === id) b.stage = m.stage;
   };
@@ -27,6 +28,19 @@ function createBot(id, world, seconds, send, rnd = Math.random, skill = 0.045) {
   function flee(o, far = 12) { const d = dist(o) || 1, a = Math.atan2(b.x - o.x, b.z - o.z) + side * 0.5; go(b.x + Math.sin(a) * far, b.z + Math.cos(a) * far); return d; }
 
   // sees: {players: [{id, x, y, z, vx, vz, yaw, kind, stage, hp (share), charging}], prey, meat, spears, bushes: [{x, z, ready}], meteors, spearsLeft}
+  const stacks = []; world.solids.forEach((s, i) => { if (s.look === 'stack' && s.step === 0) stacks.push(world.solids.slice(i, i + 3)); });
+  // One move towards the top of a stack of stones. True once there.
+  bot.climb = (steps) => {
+    const here = steps.findIndex((s) => Math.abs(b.y - s.top) < 0.1 && dist(s) < s.r + 0.6);
+    if (b.grounded) bot.step = here;
+    const on = bot.step ?? -1, next = steps[on + 1];
+    if (!next) { goal = null; return true; }
+    go(next.x, next.z);
+    const gap = dist(next) - next.r;
+    if (on < 0 && gap > 1.2) { const low = steps[0], mid = steps[1], a = Math.atan2(low.x - mid.x, low.z - mid.z); if (gap > 2.5) go(low.x + Math.sin(a) * 2.2, low.z + Math.cos(a) * 2.2); }
+    if (gap < 0.9 && b.grounded) input.jump = true;
+    return false;
+  };
   function think(t, sees) {
     const c = S.creatures[b.kind], hunter = HUNTERS.includes(b.kind), lava = lavaAt(world, t, seconds), me = sees.me;
     const foes = sees.players.filter((p) => p.id !== id && !p.safe), air = Physics.flying(b), hurt = me.hp < 0.5;
@@ -58,14 +72,14 @@ function createBot(id, world, seconds, send, rnd = Math.random, skill = 0.045) {
       if (foe) {
         go(foe.x + foe.vx * 0.3, foe.z + foe.vz * 0.3);
         const r = d - S.creatures[foe.kind].size[0];
-        if (r < c.reach * 0.9 && Math.abs(angle(input.look - b.yaw)) < 0.7 && t > ready.attack && foe.y < b.y + 4) { say('attack', { yaw: b.yaw, pitch: 0 }); ready.attack = t + c.wait + rnd() * 0.3; }
+        if (r < c.reach * 0.9 && Math.abs(angle(input.look - b.yaw)) < 0.7 && t > ready.attack && foe.y < b.y + 4.7) { say('attack', { yaw: b.yaw, pitch: 0 }); ready.attack = t + c.wait + rnd() * 0.3; }
         if (d < 11 && d > 3 && t > ready.special) { say('special'); ready.special = t + c.specialWait; }
       }
     } else if (b.kind === 'trike') {
       if (foe) {
         const facing = Math.abs(angle(input.look - b.yaw));
         go(foe.x, foe.z);
-        if (d > 4 && d < 17 && facing < 0.25 && b.grounded && t > ready.special && foe.y < b.y + 2) { say('special'); Physics.startCharge(b); ready.special = t + c.specialWait + rnd(); }
+        if (d > 6 && d < 24 && facing < 0.25 && b.grounded && t > ready.special && foe.y < b.y + 2) { say('special'); Physics.startCharge(b); ready.special = t + c.specialWait + rnd(); }
         if (d - S.creatures[foe.kind].size[0] < c.reach * 0.9 && facing < 0.6 && t > ready.attack) { say('attack', { yaw: b.yaw, pitch: 0 }); ready.attack = t + c.wait + rnd() * 0.3; }
       }
     } else { // pterodactyl: climbs, dives, rests out of reach
@@ -74,8 +88,15 @@ function createBot(id, world, seconds, send, rnd = Math.random, skill = 0.045) {
         const danger = near(foes, 9);
         if (b.energy > 0.85 || (danger && b.energy > 0.3)) input.jump = true;
         if (danger) { if (dist(danger) < 2.6 && t > ready.attack) { input.look = Math.atan2(danger.x - b.x, danger.z - b.z); b.yaw = input.look; say('attack', { yaw: b.yaw, pitch: 0 }); ready.attack = t + c.wait; } else flee(danger); }
+      } else if (b.rock) { // above somebody, then let go
+        if (foe) { const time = Math.sqrt(2 * Math.max(0.5, high) / 22) + 0.1; go(foe.x + foe.vx * time, foe.z + foe.vz * time); input.look = Math.atan2(goal.x - b.x, goal.z - b.z); if (dist(goal) < 2 + rnd() * 1.5) { say('special'); ready.special = t + S.rock.wait; } }
+        if (high < 7 && b.energy > 0.1) input.jump = true;
       } else if (b.carrying) { if (high > 13) say('special'); go(0, 0); if (b.energy > 0.15 && rnd() < 0.5) input.jump = true; } else if (b.energy < 0.12 && !(foe && d < 9)) { const p = world.solids.find((s) => s.look === 'pillar' && b.y > s.top + 0.5 && Math.hypot(s.x, s.z) < lava.edge && dist(s) < 25); if (p) go(p.x, p.z); else if (foe) flee(foe, 20); } else if (foe) {
         go(foe.x, foe.z);
+        if (b.stage >= S.rock.stage && t > ready.special && !(HUNTERS.includes(foe.kind) && d < 14)) { // fetch a rock on the way
+          const s = near(world.solids.filter((q) => q.look !== 'tree'), 16);
+          if (s) { go(s.x, s.z); input.look = Math.atan2(s.x - b.x, s.z - b.z); if (rockAt(world, b.x, b.y, b.z)) { say('special'); ready.special = t + 0.5; } else if (b.y < s.top + 1 && b.energy > 0.1) input.jump = true; return step1(); }
+        }
         const swoop = HUNTERS.includes(foe.kind) && t > ready.special && d < 16; // coming in low to grab
         if (high < (swoop ? 2.6 : 7) && b.energy > 0.1) input.jump = true;
         if (HUNTERS.includes(foe.kind) && Math.hypot(d, b.y - foe.y - 1) < c.grab * 0.9 && t > ready.special) { say('special'); ready.special = t + 2; }
@@ -88,9 +109,16 @@ function createBot(id, world, seconds, send, rnd = Math.random, skill = 0.045) {
     }
     if (food && (hurt || d > 9) && !air) go(food.x, food.z);
     if (hurt && foe && !food && d < 14 && hunter) flee(foe);
+    const inside = Math.min(lava.edge, lava.next) - 4, safe = (q) => Math.hypot(q.x, q.z) < inside;
+    if (hunter && !hurt && big && d < 16 && b.grounded | b.y > 1) { const st = stacks.find((q) => q.every((s) => world.solids.includes(s)) && safe(q[2]) && dist(q[0]) < 14); if (st) { const flat = goal; bot.climbs = (bot.climbs || 0) + 1; if (bot.climb(st)) goal = null; else if (!goal) goal = flat; } }
+    if (hunter && hurt && !food && d > 9 && t < seconds - S.volcano.lastStand) { // out of sight until somebody comes near
+      const q = near(world.covers.filter(safe), 25); if (q) { if (dist(q) > q.r * 0.5) go(q.x, q.z); else { goal = null; if (d > 12) b.drawing = false; } }
+    }
     if (!foe && !goal) go(Math.sin(t / 7 + id) * world.R * 0.3, Math.cos(t / 7 + id) * world.R * 0.3);
     if (!foe && goal) input.look = Math.atan2(goal.x - b.x, goal.z - b.z);
-    // hazards come first: meteors, the water's edge, the lava
+    // hazards come first: mammoths, meteors, the water's edge, the lava
+    const tusks = !air && near(sees.mammoths || [], 11);
+    if (tusks && b.y < tusks.y + 2.6) { const a = tusks.yaw + (angle(Math.atan2(b.x - tusks.x, b.z - tusks.z) - tusks.yaw) > 0 ? 1.3 : -1.3); go(b.x + Math.sin(a) * 9, b.z + Math.cos(a) * 9); }
     const m = sees.meteors.find((q) => dist(q) < S.meteor.blast + 1);
     if (m && !air) flee(m, 9);
     for (const l of world.lakes) if (!air && goal && Math.hypot(b.x - l.x, b.z - l.z) < l.shore + S.croc.reach + 1.5) { // walk round it
@@ -116,6 +144,7 @@ function createBot(id, world, seconds, send, rnd = Math.random, skill = 0.045) {
   // Advance to time t (the match clock).
   bot.update = (t, sees) => {
     if (!bot.placed) return;
+    b.rock = !!sees.me.rock;
     if (bot.held) { simulated = t; if (rnd() < 0.3) send({ type: 'attack', yaw: 0, pitch: 0 }); return; }
     if (simulated == null || t - simulated > 0.3) simulated = t;
     if (t >= 0 && t >= thinkAt) { thinkAt = t + 0.1; input.jump = false; think(t, sees); }
@@ -133,10 +162,11 @@ function createBot(id, world, seconds, send, rnd = Math.random, skill = 0.045) {
 // Runs whole matches without a network, as fast as the computer allows.
 function playMatch({ players, seconds, rnd = Math.random, seed, setup }) {
   const { createGame } = require('../game');
-  const bots = new Map(), stats = { putBack: 0, by: {}, how: {}, dealt: {} };
+  const bots = new Map(), stats = { putBack: 0, by: {}, how: {}, dealt: {}, events: {} };
   let settled = false;
   const g = createGame({ seconds, players, rnd, ...(seed != null ? { seed } : {}), emit: (type, data, to) => {
     if (type === 'place' && settled && bots.has(to) && !data.vx && !data.vz && g.players.get(to).livesAt < g.time - 0.01 && g.time > 0) stats.putBack++;
+    stats.events[type] = (stats.events[type] || 0) + 1;
     if (type === 'die') { const k = `${data.with || data.how}>${data.kind}`; stats.by[k] = (stats.by[k] || 0) + 1; }
     if (type === 'hit') stats.how[data.how] = (stats.how[data.how] || 0) + data.amount;
     for (const [id, b] of bots) if (to == null || to === id) b.hear(type, data);
@@ -157,8 +187,8 @@ function playMatch({ players, seconds, rnd = Math.random, seed, setup }) {
       if (Math.hypot(v.vx, v.vz) > 26) v.vx = v.vz = 0;
       before.set(p.id, { x: p.x, z: p.z });
       return v;
-    }), prey: g.prey.living(), meat: [...g.items.values()].filter((i) => i.k === 'meat'), spears: [...g.items.values()].filter((i) => i.k === 'spear'), bushes: g.world.bushes.filter((q, i) => g.bushes[i] <= g.time), meteors: g.volcano.meteors };
-    for (const [id, b] of bots) { const p = g.players.get(id), v = sees.players.find((q) => q.id === id); if (v) b.update(g.time, { ...sees, me: { hp: v.hp, spears: p.spears } }); }
+    }), hidden: new Set(g.living().filter((p) => p.hidden).map((p) => p.id)), prey: g.prey.living(), mammoths: g.herd.living(), meat: [...g.items.values()].filter((i) => i.k === 'meat'), spears: [...g.items.values()].filter((i) => i.k === 'spear'), bushes: g.world.bushes.filter((q, i) => g.bushes[i] <= g.time), meteors: g.volcano.meteors };
+    for (const [id, b] of bots) { const p = g.players.get(id), v = sees.players.find((q) => q.id === id); if (v) b.update(g.time, { ...sees, players: sees.players.filter((q) => q.id === id || !sees.hidden.has(q.id)), me: { hp: v.hp, spears: p.spears, rock: p.rock } }); }
   }
   stats.stuck = [...bots.values()].reduce((s, b) => s + (b.stuck || 0), 0);
   return { g, bots, stats };

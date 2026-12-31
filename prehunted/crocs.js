@@ -1,15 +1,15 @@
 'use strict';
-// The crocodiles: one lurks in each lake. Come too close to the water and it warns you with ripples, lunges,
+// The crocodiles: one lurks in each lake. Come too close to the water and it stalks you unseen, lunges,
 // and drags you under. Tap attack to struggle, or have somebody hit it until it lets go.
 const { S, WATER, angle } = require('./public/shared');
 const K = S.croc;
-const HIDDEN = 0, RIPPLES = 1, LUNGE = 2, DRAG = 3, BACK = 4;
+const HIDDEN = 0, STALK = 1, LUNGE = 2, DRAG = 3, BACK = 4;
 
 function createCrocs(g, rnd, emit) {
   const list = g.world.lakes.map((lake) => ({ croc: true, id: g.newId(), lake, state: HIDDEN, x: lake.x, z: lake.z, y: WATER - 0.6, yaw: rnd() * 6.28, hp: K.health, until: 0, restUntil: 5, target: null, holding: null, hits: 0, wantX: lake.x, wantZ: lake.z }));
   const out = (c, x, z) => Math.hypot(x - c.lake.x, z - c.lake.z) - c.lake.shore; // metres from the waterline, negative in the water
   const prey = (c, p, reach) => p.alive && !p.gone && !p.heldBy && g.time >= p.safeUntil && g.time >= p.rollUntil && out(c, p.x, p.z) < reach && p.y - g.world.height(p.x, p.z) < 1.8;
-  const visible = (c) => c.state >= LUNGE;
+  const visible = (c) => c.state === LUNGE || c.state === DRAG; // otherwise it is under water: nobody is told where, and nothing hits it
 
   function swim(c, x, z, speed, dt) { // true on arrival
     const dx = x - c.x, dz = z - c.z, d = Math.hypot(dx, dz), step = Math.min(d, speed * dt);
@@ -41,10 +41,9 @@ function createCrocs(g, rnd, emit) {
         if (Math.hypot(c.wantX - c.x, c.wantZ - c.z) > 0.3) face(c, Math.atan2(c.wantX - c.x, c.wantZ - c.z), 3 * dt);
         swim(c, c.wantX, c.wantZ, near ? K.swim : 1, dt);
         if (near && g.time > c.restUntil && prey(c, near, K.reach) && Math.hypot(near.x - c.x, near.z - c.z) < K.strike) {
-          c.state = RIPPLES; c.until = g.time + K.warn; c.target = near;
-          emit('ripples', { x: +c.x.toFixed(1), z: +c.z.toFixed(1), id: near.id });
+          c.state = STALK; c.until = g.time + K.warn; c.target = near;
         }
-      } else if (c.state === RIPPLES) {
+      } else if (c.state === STALK) {
         face(c, Math.atan2(c.target.x - c.x, c.target.z - c.z), 6 * dt);
         if (g.time < c.until) continue;
         if (!prey(c, c.target, K.reach + 0.8)) { c.state = HIDDEN; c.restUntil = g.time + 1.5; continue; } // backed off in time
@@ -88,6 +87,6 @@ function createCrocs(g, rnd, emit) {
     c.state = HIDDEN; c.restUntil = g.time + K.backAfter; c.target = null;
     g.crocBeaten(c, by);
   }
-  return { list, step, hurt, struggle, letGo, visible: () => list.filter((c) => c.hp && visible(c)), snapshot: () => list.filter((c) => c.hp).map((c) => [c.id, +c.x.toFixed(1), +c.y.toFixed(1), +c.z.toFixed(1), +c.yaw.toFixed(1), c.state, Math.ceil(c.hp / K.health * 100)]) };
+  return { list, step, hurt, struggle, letGo, visible: () => list.filter((c) => c.hp && visible(c)), snapshot: () => list.filter((c) => c.hp && visible(c)).map((c) => [c.id, +c.x.toFixed(1), +c.y.toFixed(1), +c.z.toFixed(1), +c.yaw.toFixed(1), c.state, Math.ceil(c.hp / K.health * 100)]) };
 }
 module.exports = { createCrocs };

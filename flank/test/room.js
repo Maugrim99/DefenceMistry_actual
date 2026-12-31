@@ -1,0 +1,37 @@
+'use strict';
+// node flank/test/room.js: joining, choosing, refreshing, leaving and coming late, on a real server
+const http = require('http'), { WebSocketServer, WebSocket } = require('ws'), game = require('../server')(() => ['http://test']), { joinAsBot } = require('./online');
+const server = http.createServer(game.serve), wss = new WebSocketServer({ server }), wait = (ms) => new Promise((r) => setTimeout(r, ms));
+wss.on('connection', game.connect);
+let failed = 0; const check = (ok, what) => { if (!ok) failed++; console.log(ok ? 'ok   ' : 'FAIL ', what); };
+server.listen(0, async () => {
+  const url = `ws://localhost:${server.address().port}`, join = async (name) => { const b = joinAsBot(WebSocket, url, name); b.idle = true; await wait(80); return b; };
+  const a = await join('Ann'), b = await join('Bo'), a2 = joinAsBot(WebSocket, url, 'Cy'); a2.idle = true; await wait(80);
+  const side = (r, name) => r.room.people.find((p) => p.name === name)?.side;
+  check(a.room.people.length === 3 && side(a, 'Ann') === 0 && side(a, 'Bo') === 1, 'players join and the sides stay even');
+  b.send({ type: 'choose', mode: 'alone' }); b.send({ type: 'start' }); b.send({ type: 'side', side: 0 }); await wait(60); check(a.room.mode === 'teams' && a.room.phase === 'lobby' && side(a, 'Bo') === 0, 'only the host chooses, but anyone may change sides');
+  a.send({ type: 'choose', mode: 'x', map: 99, minutes: 7, goal: -1 }); a.ws.send('nonsense'); a.ws.send('null'); a.send({ type: 'i', g: 'x', s: 5 }); a.send({ type: 'choose', map: 1, minutes: 5, goal: 5 }); await wait(60); check(a.room.map === 1 && a.room.minutes === 5 && a.room.goal === 5, 'nonsense is ignored');
+  a.start(); await wait(300); check(a.room.phase === 'playing' && Math.abs(['Ann', 'Bo', 'Cy'].reduce((n, x) => n + (side(a, x) ? 1 : -1), 0)) === 1, 'teams are evened out at the start');
+  const late = await join('Dee'); await wait(100); check(late.world && late.tanks.length === 4 && ['Ann', 'Bo', 'Cy', 'Dee'].reduce((n, x) => n + (side(a, x) ? 1 : -1), 0) === 0, 'a latecomer joins the smaller team');
+  await wait(4300); const mine = (r) => r.tanks.find((t) => t.id === r.room.you), at = { ...mine(b) }; b.idle = true;
+  b.ws.close(); await wait(200); check(a.tanks.some((t) => t.id === at.id), 'a tank waits for its player'); const again = await join('Bo'); await wait(150); check(again.room.you === at.id && mine(again) && mine(again).x === at.x, 'who comes straight back into it');
+  const id = again.room.you, x0 = mine(again).x, y0 = mine(again).y; again.send({ type: 'i', g: 1e6, s: '1111' }); again.send({ type: 'i', g: -5, s: '9999999' }); await wait(200); check(mine(again).x === x0 && mine(again).y === y0, 'steps out of order are ignored');
+  const twin = await join('Bo'); await wait(100); check(again.ws.readyState >= 2 && twin.room.you === id, 'a second tab takes over from the first');
+  a.ws.close(); await wait(150); check(twin.room.hostId !== a.room.you, 'somebody else becomes host'); twin.ws.close(); late.ws.close(); await wait(10400);
+  check(a2.room.phase === 'over' && a2.room.results, 'when a whole side has left, the match ends');
+  a2.send({ type: 'choose', mode: 'alone' }); const p = await join('Eve'); await wait(4200); a2.start(); await wait(200); const w = await join('Finn'); await wait(150); check(a2.room.phase === 'playing' && a2.world.stores.length === 2 && !w.tanks.some((t) => t.id === w.room.you), 'free for all: a latecomer watches');
+  w.ws.close(); p.ws.close(); a2.ws.close(); await wait(300);
+  const q = await join('Gil'), r = await join('Hal'); for (const b2 of [q, r]) { b2.builds = false; b2.log = []; } q.send({ type: 'choose', mode: 'build' }); q.start(); await wait(300);
+  const [L, R] = q.room.people.find((x) => x.name === 'Gil').side === 0 ? [q, r] : [r, q], cells = (m, half) => [...m.base].filter((c, i) => (i % L.world.w < L.world.w / 2 - 1) === (half === 0) && c !== '0').length;
+  check(L.last.build && L.last.now < -100 && L.last.stores[1].secret && !L.last.stores[0].secret, 'building starts, and the other store is not told');
+  L.send({ type: 'place', k: 'store', l: [[5, 9]] }); L.send({ type: 'place', k: 1, l: [[3, 3], [3, 4], [3, 3.5], null, 'x', [99, 99]] }); L.send({ type: 'place', k: { a: 1 }, l: [[2, 2]] }); L.send({ type: 'place', l: 7 }); L.send({ type: 'disguise', k: 2 }); L.send({ type: 'disguise', k: 'x' }); await wait(200);
+  const plan = L.log.filter((m) => m.type === 'plan').pop(); check(plan && plan.store[0] === 5 && plan.store[1] === 9 && plan.hide === 2 && [...plan.tiles].filter((c) => c === '1').length === 2, 'the team sees what it has built');
+  check(!R.log.some((m) => m.type === 'plan' && [...m.tiles].some((c) => c !== '0')) && !JSON.stringify(R.log).includes('"store":[5,9]'), 'the other team does not');
+  L.ws.close(); await wait(100); const L2 = joinAsBot(WebSocket, url, L.room.people.find((x) => x.id === L.room.you).name); L2.builds = false; L2.idle = true; await wait(200); check(L2.last.now < -100 && cells(L2.last, 0) === 8 && L2.last.stores[0].x === 80, 'a refresh keeps the walls');
+  R.log.length = 0; L2.send({ type: 'ready', on: true }); await wait(80); check(L2.last.now < -100, 'one team being ready is not enough'); R.send({ type: 'ready', on: true }); await wait(300); const m = R.last;
+  check(m.now < 0 && m.now > -4.1 && cells(m, 0) === 8 + 16 && m.stores[0].secret && m.stores[0].x === undefined && !R.log.some((x) => x.type === 'plan' && x.hide), 'when both are, the walls are shown and the store looks like steel');
+  check(L2.last.stores[0].x === 80 && L2.last.stores[0].hide === 2 && !L2.last.stores[1].secret, 'its own team knows, and a store without disguise is seen by all');
+  L2.ws.close(); R.ws.close(); await wait(300); await join('Ivy'); await join('Jon');
+  const many = []; for (let i = 0; i < 18; i++) many.push(joinAsBot(WebSocket, url, 'M' + i)); await wait(500); check(many.filter((m) => m.ws.readyState === 1).length === 18, 'the room holds twenty');
+  void p; console.log(failed ? `\n${failed} FAILED` : '\nall good'); process.exit(failed ? 1 : 0);
+});

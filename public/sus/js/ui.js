@@ -3,7 +3,7 @@ const UI = (() => {
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
 
-  const DEFAULTS = { name: 'Player', color: 0, map: 'ship', players: 8, impostors: 2, role: 'random', tasks: 5, killCd: 25, discuss: 15, vote: 45, speed: 1, confirmEjects: true, sheriff: true, cameras: true, shapeshift: true, chaos: false, powers: false, volume: 0.7, memes: false, motion: Station.enabled, cos: NO_COS };
+  const DEFAULTS = { name: 'Player', color: 0, map: 'ship', players: 8, impostors: 2, role: 'random', tasks: 5, killCd: 25, discuss: 15, vote: 45, speed: 1, confirmEjects: true, sheriff: true, cameras: true, shapeshift: true, chaos: false, powers: false, view: 'top', powerCuts: true, clues: true, lookSpeed: 1, volume: 0.7, memes: false, motion: Station.enabled, cos: NO_COS };
   let settings = { ...DEFAULTS };
   let mapIsOpen = false, mapSab = false, mapRaf = 0, schematic = null, schematicFor = null;
   let hudCache = {};
@@ -16,6 +16,15 @@ const UI = (() => {
     if (settings.name === DEFAULTS.name) { try { settings.name = (localStorage.getItem('name') || '').trim().slice(0, 12) || DEFAULTS.name; } catch (e) { /* storage optional */ } }
   }
   function save() { try { localStorage.setItem('susStationSettings', JSON.stringify(settings)); } catch (e) { /* storage optional */ } }
+  // First person needs a mouse to look around with and a browser that can draw in 3D.
+  let has3d = null;
+  function can3d() {
+    if (has3d == null) {
+      has3d = false;
+      try { has3d = !!window.FP && matchMedia('(any-pointer: fine)').matches && !matchMedia('(pointer: coarse)').matches && !!document.createElement('canvas').getContext('webgl2'); } catch (e) { /* no 3D */ }
+    }
+    return has3d;
+  }
   const canPlayOnline = () => location.protocol === 'http:' || location.protocol === 'https:';
 
   // ---------------- menu ----------------
@@ -132,6 +141,20 @@ const UI = (() => {
     const pw = $('opt-powers');
     pw.checked = settings.powers;
     pw.onchange = () => { settings.powers = pw.checked; save(); Sound.play('click'); };
+    const vw = $('opt-view');
+    vw.checked = settings.view === 'first' && can3d();
+    vw.disabled = !can3d();
+    vw.closest('.opt-row').classList.toggle('off', !can3d());
+    const pc = $('opt-cuts');
+    const cl = $('opt-clues');
+    const syncCuts = () => [pc, cl].forEach((x) => x.closest('.opt-row').classList.toggle('hidden', !vw.checked));
+    vw.onchange = () => { settings.view = vw.checked ? 'first' : 'top'; save(); syncCuts(); Sound.play('click'); };
+    pc.checked = settings.powerCuts;
+    pc.onchange = () => { settings.powerCuts = pc.checked; save(); Sound.play('click'); };
+    cl.checked = settings.clues;
+    cl.onchange = () => { settings.clues = cl.checked; save(); Sound.play('click'); };
+    syncCuts();
+    Input.look.speed = +settings.lookSpeed || 1;
     const vol = $('opt-volume');
     vol.value = settings.volume;
     vol.oninput = () => { settings.volume = +vol.value; Sound.setVolume(settings.volume); save(); };
@@ -178,7 +201,7 @@ const UI = (() => {
     Input.reset();
     hudCache = {};
     Client.begin('solo', LocalNet);
-    LocalNet.start({ ...settings });
+    LocalNet.start({ ...settings, view: can3d() ? settings.view : 'top' });
   }
 
   // ---------------- lobby (LAN play) ----------------
@@ -311,13 +334,25 @@ const UI = (() => {
     const pw = $('lobby-powers');
     pw.checked = !!s.powers;
     pw.disabled = !host;
+    const vw = $('lobby-view');
+    vw.checked = s.view === 'first';
+    vw.disabled = !host;
+    const pc = $('lobby-cuts');
+    pc.checked = s.powerCuts !== false;
+    pc.disabled = !host;
+    const cl = $('lobby-clues');
+    cl.checked = s.clues !== false;
+    cl.disabled = !host;
+    [pc, cl].forEach((x) => x.closest('.opt-row').classList.toggle('hidden', s.view !== 'first'));
+    const flat = s.view === 'first' ? lobby.players.filter((p) => !p.can3d) : [];
     $('lobby-host-note').textContent = host ? '' : '(the host picks these)';
 
     const start = $('lobby-start');
     start.classList.toggle('hidden', !host);
-    start.disabled = lobby.inGame;
+    start.disabled = lobby.inGame || flat.length > 0;
     let status = '';
     if (lobby.inGame) status = me && me.playing ? 'Your game is still running.' : 'A round is in progress. You\'ll join the next one.';
+    else if (flat.length) status = `First person needs a computer with a mouse. ${flat.map((p) => p.name).join(' and ')} can't play it${host ? ': turn it off to start' : ''}.`;
     else if (!host) status = 'Waiting for the host to start the game…';
     else status = lobby.players.length === 1 ? 'Tell your friends the room code, then press Start when everyone is in.' : 'Everyone ready? Press Start.';
     $('lobby-status').textContent = status;
@@ -402,11 +437,34 @@ const UI = (() => {
     awakenT = setTimeout(() => box.classList.add('hidden'), 4500);
   }
 
+  // ---------------- heart sensor (first person) ----------------
+  // The trace runs right to left. Each state has its own words and shape as well as its own colour.
+  const trace = { v: new Array(110).fill(0), at: 0, last: 0 };
+  function drawSensor() {
+    const el = $('sensor'), h = Client.heart, on = !!h && Client.state === 'play' && Client.me.alive;
+    if (hudCache.sensor !== on) { hudCache.sensor = on; el.classList.toggle('hidden', !on); trace.v.fill(0); }
+    if (!on) return;
+    const now = performance.now(), age = (now - Client.beatAt) / 1000, own = h.own > 0;
+    const kind = h.flat ? 'flat' : h.race ? 'race' : own ? 'own' : h.near ? 'near' : 'none';
+    const text = { flat: 'FLATLINE: A DEATH NEARBY', race: 'RACING HEART NEARBY', own: `YOUR HEART IS RACING: ${h.own}s`, near: h.near > 6 ? 'SOMEONE VERY CLOSE' : 'SOMEONE NEAR', none: 'NOBODY NEAR' }[kind];
+    if (hudCache.heart !== kind + text) { hudCache.heart = kind + text; el.className = kind; el.querySelector('b').textContent = text; }
+    // one heartbeat's shape: a small bump, a tall spike, a dip and a last bump
+    const spike = (x, m) => Math.max(0, 1 - Math.abs(x - m) / 0.035), quick = kind === 'race';
+    const beat = kind === 'flat' || kind === 'none' ? 0 : quick ? spike(age, 0.05) - spike(age, 0.1) * 0.8 + spike(age, 0.17) * 0.7 - spike(age, 0.22) * 0.5 : spike(age, 0.05) * 0.14 + spike(age, 0.13) - spike(age, 0.18) * 0.35 + spike(age, 0.3) * 0.2;
+    trace.at += Math.min(0.1, (now - trace.last) / 1000) * 62; trace.last = now;
+    while (trace.at >= 1) { trace.at--; trace.v.push(beat); trace.v.shift(); }
+    const cv = el.querySelector('canvas'), g = cv.getContext('2d'), W = cv.width, H = cv.height, n = trace.v.length;
+    g.clearRect(0, 0, W, H);
+    g.strokeStyle = getComputedStyle(el).color; g.lineWidth = kind === 'flat' ? 5 : 3; g.lineJoin = 'round';
+    g.setLineDash(kind === 'none' ? [3, 9] : []);
+    g.beginPath(); trace.v.forEach((v, i) => g.lineTo(i / (n - 1) * W, H * 0.6 - v * H * 0.5)); g.stroke();
+  }
+
   // ---------------- kill overlay ----------------
   // how: 'knife', 'shot' (the Sheriff got you) or 'misfire' (you were the Sheriff; killer is who you aimed at).
   function showKilled(killer, how) {
     const msg = how === 'misfire' ? 'You shot an innocent crewmate. As a ghost you can still finish your tasks.'
-      : how === 'specimen' ? 'The specimen got you! As a ghost you can still finish your tasks.'
+      : how === 'specimen' ? 'The snake got you! As a ghost you can still finish your tasks.'
       : Client.role === 'imp' ? 'You are a ghost now, but you can still sabotage!'
       : 'You are a ghost now. Keep doing your tasks to help the crew!';
     KillFX.play($('kill-overlay'), killer, Client.me, () => { if (Client.state === 'play') toast(msg, ''); }, how === 'knife' ? null : how);
@@ -633,11 +691,22 @@ const UI = (() => {
     if (s.type === 'reactor') banner = `☢ REACTOR MELTDOWN IN ${Math.max(0, Math.ceil(s.timer))}s`;
     else if (s.type === 'o2') banner = `⚠ OXYGEN DEPLETED IN ${Math.max(0, Math.ceil(s.timer))}s  (${(s.o2.o2_green ? 1 : 0) + (s.o2.o2_admin ? 1 : 0)}/2)`;
     else if (s.type === 'lights') banner = '💡 LIGHTS SABOTAGED';
-    else if (s.type === 'specimen') banner = `👾 SPECIMEN LOOSE — contain it in ${MAP.sabRooms('specimen')} (${Math.max(0, Math.ceil(s.timer))}s)`;
+    else if (Client.cut) banner = '🔌 POWER CUT';
+    else if (s.type === 'specimen') banner = `🐍 GIANT SNAKE LOOSE — contain it in ${MAP.sabRooms('specimen')} (${Math.max(0, Math.ceil(s.timer))}s)`;
     if (hudCache.banner !== banner) {
       hudCache.banner = banner;
       $('sabotage-banner').textContent = banner;
       $('sabotage-banner').classList.toggle('hidden', !banner);
+    }
+    drawSensor();
+    // First person: the flashlight's battery.
+    const torch = Client.firstPerson() && me.alive ? `${me.torch ? 1 : 0}${Client.charge < 0.2 ? 1 : 0}${Client.canTorch() ? 1 : 0}|${Math.round(Client.charge * 100)}` : '';
+    if (hudCache.torch !== torch) {
+      hudCache.torch = torch;
+      const el = $('torch');
+      el.classList.toggle('hidden', !torch);
+      el.classList.toggle('on', torch[0] === '1'); el.classList.toggle('low', torch[1] === '1'); el.classList.toggle('off', torch[2] === '0');
+      el.querySelector('i').style.width = torch.split('|')[1] + '%';
     }
     updateVentArrows();
   }
@@ -685,12 +754,13 @@ const UI = (() => {
     positionVentArrows();
   }
   function positionVentArrows() {
-    const v = MAP.ventById[Client.myVent];
-    const c = Renderer.toScreen(v.x, v.y);
+    const v = MAP.ventById[Client.myVent], first = Client.firstPerson();
+    // In first person the arrows ring the middle of the screen, with straight ahead at the top.
+    const c = first ? { x: window.innerWidth / 2, y: window.innerHeight * 0.55 } : Renderer.toScreen(v.x, v.y);
     const items = [...document.querySelectorAll('.vent-arrow')].map((b) => {
       const o = MAP.ventById[b.dataset.id];
-      const a = Math.atan2(o.y - v.y, o.x - v.x);
-      return { b, a, pos: a };
+      const a = Math.atan2(o.y - v.y, o.x - v.x) - (first ? Input.look.yaw + Math.PI / 2 : 0);
+      return { b, a, pos: angleTo(0, a) };
     }).sort((p, q) => p.a - q.a);
     const GAP = 0.85;
     for (let i = 1; i < items.length; i++) {
@@ -756,7 +826,7 @@ const UI = (() => {
     { type: 'lights', label: '💡', title: 'Lights' },
     { type: 'reactor', label: '☢', title: 'Reactor' },
     { type: 'o2', label: '🫧', title: 'Oxygen' },
-    { type: 'specimen', label: '👾', title: 'Specimen' },
+    { type: 'specimen', label: '🐍', title: 'Giant snake' },
   ];
 
   function openMap(sabotage) {
@@ -859,6 +929,12 @@ const UI = (() => {
       const look = Client.display(me);
       drawCrew(g, 0, -4, look.color, { scale: 0.5, ghost: !me.alive, t, cos: look.cos });
       g.restore();
+      if (Client.firstPerson()) { // which way this player looks
+        g.save(); g.translate(me.x * S, me.y * S - 6); g.rotate(me.yaw);
+        g.fillStyle = 'rgba(60,200,255,0.3)';
+        g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, 34, -0.6, 0.6); g.closePath(); g.fill();
+        g.restore();
+      }
       const ping = (t * 0.7) % 1;
       g.strokeStyle = `rgba(60,200,255,${0.9 * (1 - ping)})`; g.lineWidth = 1.5;
       g.beginPath(); g.arc(me.x * S, me.y * S - 6, 10 + ping * 18, 0, Math.PI * 2); g.stroke();
@@ -890,6 +966,8 @@ const UI = (() => {
     $('pause-note').textContent = Client.mode === 'solo' ? '' : 'The game keeps running for everyone else.';
     $('pause-quit').textContent = Client.mode === 'solo' ? 'Quit to menu' : 'Leave game';
     $('pause-volume').value = settings.volume;
+    $('pause-look').value = settings.lookSpeed;
+    $('pause-look').closest('.opt-row').classList.toggle('hidden', !Client.firstPerson());
     $('pause-memes').checked = !!settings.memes;
     $('pause-motion').checked = !!settings.motion;
     Input.reset();
@@ -937,6 +1015,9 @@ const UI = (() => {
     $('lobby-shapeshift').onchange = (e) => RemoteNet.raw({ type: 'settings', settings: { shapeshift: e.target.checked } });
     $('lobby-chaos').onchange = (e) => RemoteNet.raw({ type: 'settings', settings: { chaos: e.target.checked } });
     $('lobby-powers').onchange = (e) => RemoteNet.raw({ type: 'settings', settings: { powers: e.target.checked } });
+    $('lobby-clues').onchange = (e) => RemoteNet.raw({ type: 'settings', settings: { clues: e.target.checked } });
+    $('lobby-cuts').onchange = (e) => RemoteNet.raw({ type: 'settings', settings: { powerCuts: e.target.checked } });
+    $('lobby-view').onchange = (e) => RemoteNet.raw({ type: 'settings', settings: { view: e.target.checked ? 'first' : 'top' } });
     $('shift-close').onclick = closeShiftPicker;
     let nameTimer = 0;
     $('lobby-name').oninput = (e) => {
@@ -958,6 +1039,7 @@ const UI = (() => {
     $('pause-resume').onclick = togglePause;
     $('pause-quit').onclick = () => showMenu();
     $('pause-volume').oninput = (e) => { settings.volume = +e.target.value; Sound.setVolume(settings.volume); save(); };
+    $('pause-look').oninput = (e) => { settings.lookSpeed = Input.look.speed = +e.target.value; save(); };
     $('pause-memes').onchange = (e) => { settings.memes = e.target.checked; Sound.memes = settings.memes; $('opt-memes').checked = settings.memes; save(); };
     $('pause-motion').onchange = (e) => { settings.motion = e.target.checked; Station.enabled = settings.motion; $('opt-motion').checked = settings.motion; save(); };
     $('tasklist-toggle').onclick = () => $('tasklist').classList.toggle('collapsed');
@@ -978,7 +1060,7 @@ const UI = (() => {
   }
 
   return {
-    init, showMenu, showLobby, openShiftPicker, closeShiftPicker, shiftPickerOpen: () => shiftOpen, showIntro, endIntro, showAwaken, showKilled, showEject, hideEject, showEnd, toast, showRoom, joystick, updateHUD,
+    can3d, init, showMenu, showLobby, openShiftPicker, closeShiftPicker, shiftPickerOpen: () => shiftOpen, showIntro, endIntro, showAwaken, showKilled, showEject, hideEject, showEnd, toast, showRoom, joystick, updateHUD,
     openMap, closeMap, toggleMap, mapOpen: () => mapIsOpen, togglePause,
     onWelcome, onLobby, onJoinError, onDisconnect,
   };

@@ -27,7 +27,7 @@ const cleanCos = vm.runInContext('cleanCos', SHARED);
 
 // ---------------- lobbies ----------------
 const LIMITS = { players: [4, 10], impostors: [1, 3], tasks: [3, 8], killCd: [15, 45], discuss: [0, 60], vote: [15, 120], speed: [0.75, 1.5] };
-const DEFAULT_SETTINGS = { map: MAP_IDS[0], players: 8, impostors: 2, tasks: 5, killCd: 25, discuss: 15, vote: 45, speed: 1, confirmEjects: true, sheriff: true, cameras: true, shapeshift: true, chaos: false, powers: false };
+const DEFAULT_SETTINGS = { map: MAP_IDS[0], players: 8, impostors: 2, tasks: 5, killCd: 25, discuss: 15, vote: 45, speed: 1, confirmEjects: true, sheriff: true, cameras: true, shapeshift: true, chaos: false, powers: false, view: 'top', powerCuts: true, clues: true };
 // No I or O, so codes can't be misread as 1 or 0.
 const CODE_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 const rooms = new Map();
@@ -73,7 +73,7 @@ function broadcastLobby(room) {
   const host = hostCid(room);
   const msg = JSON.stringify({
     type: 'lobby', code: room.code, inGame: room.inGame, settings: room.settings,
-    players: [...room.members.values()].map((c) => ({ cid: c.cid, name: c.name, color: c.color, cos: c.cos, host: c.cid === host, playing: c.pid != null })),
+    players: [...room.members.values()].map((c) => ({ cid: c.cid, name: c.name, color: c.color, cos: c.cos, host: c.cid === host, playing: c.pid != null, can3d: c.can3d })),
   });
   for (const c of room.members.values()) if (isOpen(c)) c.conn.send(msg);
 }
@@ -83,6 +83,7 @@ function joinRoom(c, room, msg) {
   c.name = cleanName(msg.name, room, c);
   c.color = pickColor(msg.color, room, c);
   c.cos = cleanCos(msg.cos);
+  c.can3d = msg.can3d === true;
   room.members.set(c.cid, c);
   send(c, { type: 'welcome', cid: c.cid, code: room.code, urls: lanUrls().map((u) => `${u}/sus/`) });
   broadcastLobby(room);
@@ -132,13 +133,15 @@ function onMessage(c, text) {
     case 'settings':
       if (c.cid !== hostCid(room) || room.inGame || !msg.settings) return;
       for (const [k, v] of Object.entries(msg.settings)) {
-        if (k === 'confirmEjects' || k === 'sheriff' || k === 'cameras' || k === 'shapeshift' || k === 'chaos' || k === 'powers') room.settings[k] = !!v;
+        if (k === 'confirmEjects' || k === 'sheriff' || k === 'cameras' || k === 'shapeshift' || k === 'chaos' || k === 'powers' || k === 'powerCuts' || k === 'clues') room.settings[k] = !!v;
+        else if (k === 'view') room.settings.view = v === 'first' ? 'first' : 'top';
         else if (k === 'map') { if (MAP_IDS.includes(v)) room.settings.map = v; }
         else if (LIMITS[k] && Number.isFinite(+v)) room.settings[k] = Math.min(LIMITS[k][1], Math.max(LIMITS[k][0], +v));
       }
       return broadcastLobby(room);
     case 'start':
-      if (c.cid === hostCid(room) && !room.inGame) startGame(room);
+      // First person needs a mouse and 3D graphics on every screen; the lobby shows who is without.
+      if (c.cid === hostCid(room) && !room.inGame && !(room.settings.view === 'first' && [...room.members.values()].some((m) => !m.can3d))) startGame(room);
       return;
     case 'cmd':
       if (room.inGame && c.pid != null && msg.cmd) room.game.handle(c.pid, msg.cmd);

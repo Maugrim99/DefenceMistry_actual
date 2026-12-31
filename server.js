@@ -14,6 +14,9 @@ const OWN_PAGES = {
   tumble: require('./tumble/server')(lanUrls),
   tanks: require('./tanks/server')(lanUrls),
   prehunted: require('./prehunted/server')(lanUrls),
+  flank: require('./flank/server')(lanUrls),
+  siege: require('./siege/server')(lanUrls),
+  lastlight: require('./lastlight/server')(lanUrls),
 };
 
 // ---------- Settings you may want to tweak ----------

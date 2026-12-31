@@ -24,7 +24,7 @@ const Bots = (() => {
       sabT: rand(25, 50), sawShift: null, cam: null, camTried: false, sawCam: null, sniff: null, petFound: null, shootAt: null, gambleT: rand(3, 6), patrolT: rand(5, 10), sawShot: null,
       watch: null, watchT: rand(15, 45),
       luck: null, luckT: rand(1, 6), misses: 0, sawSwing: null, myMiss: null,
-      powerT: rand(0.5, 2), camoT: 0, sawAttack: null,
+      powerT: rand(0.5, 2), camoT: 0, sawAttack: null, sawBlood: null, raceT: 0,
     };
     Game.players.forEach((p) => (b.ai.sus[p.id] = 0));
   }
@@ -69,7 +69,45 @@ const Bots = (() => {
     return false;
   }
 
+  // Where a bot looks: where it's going, at the panel it's working on, or around the room when it stops.
+  function turn(b, dt) {
+    const ai = b.ai, dx = b.x - (ai.lx ?? b.x), dy = b.y - (ai.ly ?? b.y), d = Math.hypot(dx, dy);
+    ai.lx = b.x; ai.ly = b.y;
+    if (b.moving && d > 0.2 && d < 60) { ai.gaze = Math.atan2(dy, dx); ai.gazeT = rand(0.6, 1.6); }
+    else if ((ai.gazeT = (ai.gazeT || 0) - dt) <= 0) {
+      const st = ai.doing > 0 && ai.curTask && ai.curTask.station;
+      if (st && Math.random() < 0.6) { ai.gaze = st.onWall ? -Math.PI / 2 : Math.atan2(st.y - 20 - b.y, st.x - b.x); ai.gazeT = rand(1.5, 4); }
+      else {
+        // of a few directions, the most open one: nobody stares at a wall
+        let best = -1;
+        for (let i = 0; i < 4; i++) {
+          const a = rand(-Math.PI, Math.PI);
+          let n = 0;
+          while (n < 7 && MAP.tileAt(b.x + Math.cos(a) * TILE * (n + 1), b.y + Math.sin(a) * TILE * (n + 1))) n++;
+          if (n > best) { best = n; ai.gaze = a; }
+        }
+        ai.gazeT = rand(0.8, 2.4);
+      }
+    }
+    b.yaw = (b.yaw + angleTo(b.yaw, ai.gaze ?? b.yaw) * Math.min(1, dt * 7)) % (Math.PI * 2);
+  }
+
   // ---------- perception ----------
+  // Blood on someone (or on whoever they look like) is as good as damning. A racing heart on the sensor only
+  // counts, a little, against the one person who is there to have it.
+  function noticeClues(b) {
+    const ai = b.ai, about = Game.players.filter((o) => o !== b && o.alive && dist(b, o) < CLUES.notice && Game.canSee(b, o));
+    for (const o of about) if (o.blood > 0) {
+      const s = Game.seenAs(o); if (s === b) continue;
+      if (!ai.sawBlood || ai.sawBlood.id !== s.id) { ai.sus[s.id] = Math.max(ai.sus[s.id], 0) + 70; ai.sawBlood = { id: s.id, room: MAP.roomName(o.x, o.y) }; if (b.emergencies > 0) ai.wantMeeting = true; }
+    }
+    if (Game.time > ai.raceT && about.length === 1 && Game.sensor(b)[1]) { ai.raceT = Game.time + 6; ai.sus[Game.seenAs(about[0]).id] += 14; }
+  }
+  // The victim's own helmet camera: dark and grey, so it points at someone without proving it.
+  function onHelmet(clip) {
+    if (clip.how !== 'knife' || !P(clip.look).alive) return;
+    for (const b of Game.players) if (b.isBot && b.alive && !isImp(b) && b.id !== clip.look) b.ai.sus[clip.look] += clip.dark ? 20 : 32;
+  }
   function perceive(b) {
     const ai = b.ai;
     const t = Game.time;
@@ -82,6 +120,7 @@ const Bots = (() => {
         ai.sus[o.id] = Math.min(ai.sus[o.id], -60);
       }
     }
+    if (Game.hasClues() && !isImp(b)) noticeClues(b);
     const room = MAP.roomName(b.x, b.y);
     if (ai.rooms[ai.rooms.length - 1] !== room) { ai.rooms.push(room); if (ai.rooms.length > 5) ai.rooms.shift(); }
     if (isImp(b) || !b.alive || ai.report) return;
@@ -451,9 +490,9 @@ const Bots = (() => {
       const here = MAP.roomName(b.x, b.y);
       const r = pick(MAP.rooms.filter((r) => r.name !== here));
       ai.escape = { point: MAP.randomPointIn(r) };
-      if (Math.random() < 0.18) ai.selfReport = { body: Game.bodies[Game.bodies.length - 1], t: rand(1.5, 3) };
+      if (Math.random() < 0.18) ai.selfReport = { body: Game.bodies[Game.bodies.length - 1], t: Math.max(rand(1.5, 3), b.blood > 0 ? b.blood + rand(0.5, 3) : 0) };
     }
-    if (ai.selfReport) ai.escape = null;
+    if (ai.selfReport && !b.blood) ai.escape = null;
     if (Game.settings.powers && b.powerCd <= 0 && !ai.selfReport) {
       if (b.power === 'blink' && Math.random() < 0.75) { blinkAway(b); ai.escape = null; }
       else if (b.power === 'camo' && Math.random() < 0.5 && Game.usePower(b)) { ai.camoT = rand(8, 20); ai.escape = null; }
@@ -466,7 +505,8 @@ const Bots = (() => {
       ai.ventT -= dt;
       if (ai.ventT <= 0) {
         const v = MAP.ventById[b.inVent];
-        if (ai.ventHops > 0) { ai.ventHops--; Game.moveVent(b, MAP.ventById[pick(v.links)]); ai.ventT = rand(0.7, 1.4); }
+        if (b.blood > 0 && ai.ventHops <= 0) ai.ventT = 0.4; // not coming out covered in blood
+        else if (ai.ventHops > 0) { ai.ventHops--; Game.moveVent(b, MAP.ventById[pick(v.links)]); ai.ventT = rand(0.7, 1.4); }
         else {
           const seen = Game.players.some((w) => w.alive && isCrew(w) && Game.canSeePoint(w, v.x, v.y));
           ai.ventWait += dt;
@@ -494,10 +534,12 @@ const Bots = (() => {
       else {
         sr.t -= dt;
         if (sr.t <= 0) {
+          ai.escape = null;
           if (dist(b, sr.body) < 150) { Game.report(b, sr.body); ai.selfReport = null; return; }
           goTo(b, sr.body.x, sr.body.y, 'selfreport'); follow(b, dt);
-        } else b.moving = false;
-        return;
+          return;
+        }
+        if (!ai.escape) { b.moving = false; return; } // (with blood on them they get away first, and come back clean)
       }
     }
     // Switching off the camera before a kill in a watched room: wait under it until nobody but the
@@ -537,7 +579,7 @@ const Bots = (() => {
         } else { goTo(b, e.vent.x, e.vent.y, 'escape-vent'); follow(b, dt); }
       } else {
         goTo(b, e.point.x, e.point.y, 'escape');
-        if (follow(b, dt)) ai.escape = null;
+        if (follow(b, dt)) ai.escape = b.blood > 0 ? { point: MAP.randomPointIn(pick(MAP.rooms)) } : null;
       }
       return;
     }
@@ -716,9 +758,21 @@ const Bots = (() => {
     return true;
   }
 
+  // Flashlights: on a moment after it goes dark, off when the lights are back. When the battery dies it's left
+  // to fill for a while. An impostor goes dark to creep up on someone, and to slip away afterwards.
+  function useTorch(b, dt) {
+    const ai = b.ai, dark = Game.isDark();
+    const prey = isImp(b) && ai.hunt ? (ai.hunt.fid ? Game.fakeById(ai.hunt.fid) : P(ai.hunt.id)) : null;
+    const want = dark && !(prey && dist(b, prey) < 260) && !(isImp(b) && ai.escape);
+    if (want === b.torch) { ai.torchT = rand(0.4, 2); return; }
+    if (want && b.charge < 0.4) return;
+    if ((ai.torchT = (ai.torchT ?? 1) - dt) <= 0) Game.setTorch(b, want);
+  }
+
   function update(b, dt) {
     if (Game.state !== 'play') return;
     const ai = b.ai;
+    if (b.alive && Game.firstPerson()) useTorch(b, dt);
     b.watching = false;
     ai.perceiveT -= dt;
     if (ai.perceiveT <= 0 && b.alive) { ai.perceiveT = 0.2; perceive(b); }
@@ -740,6 +794,7 @@ const Bots = (() => {
       for (const id in ai.sus) if (+id !== ai.knownImp) ai.sus[id] *= 0.6;
       clearPath(b);
       Object.assign(ai, { curTask: null, doing: 0, idle: rand(0.2, 1.8), report: null, fix: null, holding: null, hunt: null, escape: null, selfReport: null, wander: null, nearBody: [], sawKill: null, skipBias: 0, stalk: null, stalking: false, moodT: rand(4, 10), shootAt: null, sniff: null, petFound: null, cam: null, camTried: false, sawCam: null, sawShift: null, watch: null, luck: null, sawSwing: null, sawAttack: null, camoT: 0, powerT: rand(1, 3) });
+      ai.sawBlood = null; ai.raceT = 0;
       b.scanning = false;
       b.watching = false;
       if (ai.knownImp != null && P(ai.knownImp).alive && b.emergencies > 0) ai.wantMeeting = true;
@@ -774,7 +829,7 @@ const Bots = (() => {
   }
 
   // Returns a list of scheduled chat lines: { t, id, text, accuse?: {target, strength}, vouch?: target }
-  function meetingTalk({ caller, type, body, footage = [] }) {
+  function meetingTalk({ caller, type, body, footage = [], helmet = null }) {
     const out = [];
     const bots = Game.players.filter((p) => p.isBot && p.alive);
     const victim = body ? P(body.id) : null;
@@ -789,6 +844,11 @@ const Bots = (() => {
       add(1.8 + i * 2, s, `📼 Watch the ${c.room} camera: ${nm(shown)} killed ${nm(c.victim)}!`, { accuse: { target: shown, strength: 90 } });
     });
 
+    if (helmet && helmet.how === 'knife' && P(helmet.look).alive && Math.random() < 0.7) {
+      const s = pick(bots.filter((b) => isCrew(b) && b.id !== helmet.look));
+      if (s) add(rand(4, 7), s, pick([`That helmet camera… it looks a bit like ${nm(helmet.look)}.`, `Is that ${nm(helmet.look)} on the helmet camera?`]), { accuse: { target: helmet.look, strength: 20 } });
+    }
+
     if (caller.isBot) {
       const ai = caller.ai;
       let t = 0.6;
@@ -800,6 +860,7 @@ const Bots = (() => {
         const shot = isCrew(caller) && shotLine(caller);
         if (shot) add(t, caller, ...shot);
         else if (isCrew(caller) && ai.sawKill) add(t, caller, ai.sawKill.cams ? `It was ${nm(ai.sawKill.killer)}! I saw it on the ${ai.sawKill.room} camera.` : `It was ${nm(ai.sawKill.killer)}! I watched them do it.`, { accuse: { target: ai.sawKill.killer, strength: 70 } });
+        else if (isCrew(caller) && bloodSeen(ai)) add(t, caller, ...bloodLine(ai));
         else if (ai.nearBody.length) { const s = pick(ai.nearBody); add(t, caller, `${nm(s)} was standing right by the body…`, { accuse: { target: s, strength: 25 } }); }
         else if (isImp(caller)) {
           const c = Game.players.filter((p) => p.alive && p.role === 'crew' && p !== caller);
@@ -812,6 +873,7 @@ const Bots = (() => {
         else if (ai.sawShift && P(ai.sawShift.id).alive) add(t, caller, `I just saw ${nm(ai.sawShift.id)} change shape in ${ai.sawShift.room}! They're a shapeshifter!`, { accuse: { target: ai.sawShift.id, strength: 85 } });
         else if (ai.sawCam && P(ai.sawCam.id).alive) add(t, caller, `${nm(ai.sawCam.id)} switched off the ${ai.sawCam.room} camera! Only impostors can do that.`, { accuse: { target: ai.sawCam.id, strength: 80 } });
         else if (ai.knownImp != null && P(ai.knownImp).alive) add(t, caller, `${nm(ai.knownImp)} is the impostor, I saw them kill!`, { accuse: { target: ai.knownImp, strength: 75 } });
+        else if (isCrew(caller) && bloodSeen(ai)) add(t, caller, ...bloodLine(ai));
         else {
           const ts = topSuspect(caller);
           if (ts && ts.v > 30) add(t, caller, `${ts.p.name} has been acting really sus.`, { accuse: { target: ts.p.id, strength: 25 } });
@@ -836,6 +898,7 @@ const Bots = (() => {
           add(t, b, pick([`${nm(ai.knownImp)} is the impostor. I saw it myself.`, `Vote ${nm(ai.knownImp)}! I saw them.`]), { accuse: { target: ai.knownImp, strength: 70 } });
           continue;
         }
+        if (bloodSeen(ai)) { add(t, b, ...bloodLine(ai)); continue; }
         const shot = shotLine(b);
         if (shot) { add(t, b, ...shot); continue; }
         if (ai.sawCam && !ai.sawCam.told && P(ai.sawCam.id).alive) {
@@ -890,6 +953,8 @@ const Bots = (() => {
     return out;
   }
 
+  const bloodSeen = (ai) => ai.sawBlood && P(ai.sawBlood.id).alive;
+  const bloodLine = (ai) => [pick([`${nm(ai.sawBlood.id)} had blood all over them in ${ai.sawBlood.room}!`, `I saw ${nm(ai.sawBlood.id)} in ${ai.sawBlood.room}, covered in blood!`]), { accuse: { target: ai.sawBlood.id, strength: 60 } }];
   function attackLine(b) {
     const sa = b.ai.sawAttack;
     if (sa.fake === 'decoy') return sa.at === b.id ? `${nm(sa.by)} stabbed my decoy in ${sa.room}! It was a trap, and they fell for it.` : `${nm(sa.by)} stabbed ${nm(sa.at)}'s decoy in ${sa.room}! I saw it.`;
@@ -972,5 +1037,5 @@ const Bots = (() => {
     return Math.random() < 0.7 || !crew.length ? 'skip' : pick(crew).id;
   }
 
-  return { init, update, global, onWitnessKill, onWitnessSwing, onWitnessVent, onWitnessCam, onWitnessShift, onFootage, onSabotage, onWitnessAttack, afterMeeting, meetingTalk, applyAccuse, applyVouch, onHumanChat, decideVote };
+  return { init, update, turn, global, onWitnessKill, onWitnessSwing, onWitnessVent, onWitnessCam, onWitnessShift, onFootage, onHelmet, onSabotage, onWitnessAttack, afterMeeting, meetingTalk, applyAccuse, applyVouch, onHumanChat, decideVote };
 })();

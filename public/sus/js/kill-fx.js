@@ -116,6 +116,7 @@ const KillFX = (() => {
   // (x, y) is the victim's spot; dir is the side away from the killer, where debris flies. how is 'knife',
   // 'shot' (fired from sx, sy) or 'misfire'.
   function spawn(x, y, victim, dir, how = 'knife', sx = x, sy = y) {
+    if (Client.firstPerson()) return FP.fx.spawn(x, y, victim, dir, how, sx, sy);
     const fx = { x, y, color: victim.color, cos: victim.cos, dir, how, sx, sy, age: 0, parts: [] };
     if (how === 'shot') sparks(fx.parts, x, y - 22, 1, '#ffe27a');
     else if (how === 'specimen') goo(fx.parts, x, y - 18, 1, y + 12);
@@ -138,6 +139,7 @@ const KillFX = (() => {
 
   // The purple puff of a shapeshift, for anyone who sees it.
   function puff(x, y) {
+    if (Client.firstPerson()) return FP.fx.puff(x, y);
     const fx = { x, y, how: 'puff', age: 0, parts: [] };
     for (let i = 0; i < 10; i++) {
       fx.parts.push({ kind: 'smoke', x: x + rand(-16, 16), y: y - 20 + rand(-14, 10), vx: rand(-30, 30), vy: rand(-50, -15), s: rand(7, 12), life: rand(0.7, 1.2), color: '#b48cff' });
@@ -148,25 +150,32 @@ const KillFX = (() => {
 
   // Chaos mode: a swing that came to nothing. A pale blade stroke through the air between the two.
   function whiff(x, y, tx, ty) {
+    if (Client.firstPerson()) return FP.fx.whiff(x, y, tx, ty);
     effects.push({ x, y, tx, ty, how: 'whiff', age: 0, parts: [] });
   }
 
   // Superpower mode. A teleport: a column of light that collapses where you left and opens where you land.
   function blink(x, y, color, arrive) {
+    if (Client.firstPerson()) return FP.fx.blink(x, y, color, arrive);
     const fx = { x, y, how: 'blink', arrive, col: (COLORS[color] || COLORS[0]).main, age: 0, parts: [] };
     sparks(fx.parts, x, y - 24, 0.7, '#c9f3ff');
     effects.push(fx);
   }
   // A quick flash of colour when a power kicks in.
   function burst(x, y, color) {
+    if (Client.firstPerson()) return FP.fx.burst(x, y, color);
     const fx = { x, y, how: 'burst', col: color, age: 0, parts: [] };
     sparks(fx.parts, x, y - 24, 0.6, color);
     effects.push(fx);
   }
   // Hypnosis: spinning rings over the target's head (only the hypnotist sees it).
-  function hypno(x, y) { effects.push({ x, y, how: 'hypno', age: 0, parts: [] }); }
+  function hypno(x, y) {
+    if (Client.firstPerson()) return FP.fx.hypno(x, y);
+    effects.push({ x, y, how: 'hypno', age: 0, parts: [] });
+  }
   // A force field breaking: shards of blue light.
   function shieldBreak(x, y) {
+    if (Client.firstPerson()) return FP.fx.shieldBreak(x, y);
     const fx = { x, y, how: 'shieldBreak', age: 0, parts: [] };
     for (let i = 0; i < 22; i++) {
       const a = rand(0, Math.PI * 2), sp = rand(120, 320);
@@ -315,6 +324,7 @@ const KillFX = (() => {
   }
 
   function reset() {
+    if (window.FP) FP.reset();
     effects.length = 0;
     shakeT = 0;
     shakeOff = NONE;
@@ -492,7 +502,7 @@ const KillFX = (() => {
     // Whoever plays the Sheriff wears the cowboy hat instead of their own.
     const kcos = killer && killer.cos && (sheriff === 'killer' ? { ...killer.cos, hat: 'none' } : killer.cos);
     const vcos = victim.cos && (sheriff === 'victim' ? { ...victim.cos, hat: 'none' } : victim.cos);
-    const subParts = style === 'specimen' ? [['Devoured by the '], ['specimen', kc]]
+    const subParts = style === 'specimen' ? [['Devoured by the '], ['giant snake', kc]]
       : style === 'misfire' ? [[killer.name, kc], [' was innocent']]
       : style === 'shot' ? [['Shot by '], [killer.name, kc], [', the Sheriff']]
       : killer.real ? [[`${verb} by `], [killer.name, kc], ['… really '], [killer.real.name, nameColor(killer.real.color)]]
@@ -580,19 +590,30 @@ const KillFX = (() => {
       return 0;
     }
 
-    // The specimen skitters in, crouches, leaps onto the victim, feeds, then scuttles away.
-    function drawCreature(t) {
-      let x, lift = 0, mode = 0, f = 1;
-      if (t < 0.9) x = kx0 - 60 * S + 60 * S * easeOut(span(t, 0, 0.9));
-      else if (t < 1.05) { x = kx0; mode = 1; }
-      else if (t < hit) { const p = span(t, 1.05, hit); x = kx0 + (vx0 - 4 * S - kx0) * p; lift = Math.sin(p * Math.PI) * 45 * S; mode = 3; }
-      else if (t < hit + 1.3) { x = vx0 + 30 * S; mode = 2; }
-      else { x = vx0 + 30 * S - 200 * S * easeIn(span(t, hit + 1.3, hit + 2.3)); f = -1; }
-      drawSpecimen(g, x, feet - 12 - lift, f, t, mode, S * 0.95);
+    // The snake slides in out of the dark, rears up over the victim, strikes, winds itself round them and drags
+    // itself away. Worked out in the snake's own size around the victim's feet, then drawn at the scene's scale.
+    let snake = null, snakeT = 0;
+    const Q = S * 1.02, startX = (kx0 - vx0) / Q, rest = Math.max(startX, -112); // rest: where it rears up
+    function moveSnake(t) {
+      if (!snake) { snake = new SnakeBody(startX - 420, 10, true); for (let i = 0; i < 60; i++) snake.step(1 / 60, startX - 420 + i * 5, 10 + Math.sin(i / 9) * 14, 0); }
+      while (snakeT < t) {
+        const h = Math.min(1 / 60, t - snakeT + 1e-4); snakeT += h;
+        const k = snakeT;
+        if (k < 0.95) snake.step(h, startX - 80 + (rest - startX + 80) * easeOut(span(k, 0, 0.8)), 8, 0);
+        else if (k < 1.1) snake.step(h, rest, 8, 1);
+        else if (k < hit) { snake.speed = Math.max(snake.speed, 330); snake.step(h, 40, 4, 3); }
+        else if (k < hit + 1.35) snake.step(h, 26, 0, 2);
+        else snake.step(h, 26 + 700 * easeIn(span(k, hit + 1.35, hit + 2.6)), 14, 1);
+      }
+    }
+    function drawCreature(t, front) {
+      moveSnake(t);
+      g.save(); g.translate(vx0, feet); g.scale(Q, Q);
+      drawSnake(g, snake, 0.42, (p) => (p.k > 4 || p.d < 12) === front);
+      g.restore();
     }
 
     function drawKiller(t, x, alpha) {
-      if (style === 'specimen') return drawCreature(t);
       const f = t > hit + 1.0 && style !== 'misfire' ? -1 : 1, evil = sheriff ? 0 : span(t, 0.65, 0.8);
       g.save();
       g.translate(x, feet);
@@ -853,8 +874,9 @@ const KillFX = (() => {
       if (style === 'stab' && t > 0.98 && t < hit + 0.08) {
         for (let i = 3; i >= 1; i--) drawKiller(t, kx - i * 16 * S, 0.3 / i);
       }
+      if (style === 'specimen') drawCreature(t, false);
       drawVictim(t, kb);
-      drawKiller(t, kx, 1);
+      if (style === 'specimen') drawCreature(t, true); else drawKiller(t, kx, 1);
       drawTongue(t);
       drawZap(t);
       drawLaser(t);

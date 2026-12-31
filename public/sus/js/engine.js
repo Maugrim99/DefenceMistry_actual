@@ -24,9 +24,9 @@ const Game = {
   makePlayer(id, name, color, isBot, cos) {
     return {
       id, name, color, isBot, cos: cos || NO_COS, role: 'crew', sheriff: false, unaware: false, alive: true, ghost: false, ejected: false,
-      look: -1, lookT: 0, shifts: 0, power: null, powerT: 0, powerCd: 0, camo: -1, hypno: null,
-      x: 0, y: 0, facing: 1, walk: 0, moving: false,
-      tasks: [], killCd: 0, emergencies: 1, inVent: null, scanning: false, watching: false, tp: 0, ai: null,
+      look: -1, lookT: 0, shifts: 0, power: null, powerT: 0, powerCd: 0, camo: -1, hypno: null, blood: 0, racing: 0, flat: 0,
+      x: 0, y: 0, facing: 1, yaw: 0, walk: 0, moving: false,
+      tasks: [], killCd: 0, emergencies: 1, inVent: null, scanning: false, watching: false, tp: 0, ai: null, torch: false, charge: 1,
     };
   },
 
@@ -85,6 +85,7 @@ const Game = {
       const s = MAP.spawn[i % MAP.spawn.length];
       p.x = s.x; p.y = s.y;
       p.facing = s.x < MAP.button.x ? 1 : -1;
+      p.yaw = Math.atan2(MAP.button.y - s.y, MAP.button.x - s.x);
       this.assignTasks(p);
       p.killCd = Math.max(10, settings.killCd * 0.5);
     });
@@ -93,6 +94,8 @@ const Game = {
     // Now and then the station is jolted (a meteor, a gust, a tremor). Only for the look and sound of it.
     this.quakeT = 30 + Math.random() * 25;
     this.lights = 1;
+    this.cut = 0; // seconds left of a power cut, and seconds until the next one
+    this.cutT = this.nextCut();
     this.buttonCd = 15;
     this.meeting = null;
     this.events = [];
@@ -109,7 +112,7 @@ const Game = {
 
     const roster = this.players.map((p) => ({ id: p.id, name: p.name, color: p.color, cos: p.cos }));
     const imps = this.players.filter((p) => p.role === 'imp').map((p) => p.id);
-    const shared = { speed: settings.speed, confirmEjects: settings.confirmEjects, killCd: settings.killCd, cameras: !!settings.cameras, shapeshift: !!settings.shapeshift, chaos, powers: !!settings.powers };
+    const shared = { speed: settings.speed, confirmEjects: settings.confirmEjects, killCd: settings.killCd, cameras: !!settings.cameras, shapeshift: !!settings.shapeshift, chaos, powers: !!settings.powers, view: settings.view === 'first' ? 'first' : 'top', powerCuts: this.hasCuts(), clues: this.hasClues() };
     for (const p of this.players) {
       if (p.isBot) continue;
       this.emit('start', { you: p.id, role: this.roleShown(p), sheriff: p.sheriff, team: this.isImp(p) ? imps : null, nImp: imps.length, roster, settings: shared, map: MAP.id, power: p.power }, p.id);
@@ -155,18 +158,82 @@ const Game = {
     return { total, done, frac: total ? done / total : 0 };
   },
 
-  visionRadius(p) { return (this.isImp(p) ? VISION.imp : VISION.crew * this.lights) * (this.powerOn(p, 'xray') ? XRAY_RANGE : 1); },
+  visionRadius(p) { return (this.isImp(p) ? VISION.imp : VISION.crew * this.lights) * (this.powerOn(p, 'xray') ? XRAY_RANGE : 1) * (this.firstPerson() ? FIRST.range : 1); },
+  // How far they'd see with the lights on.
+  fullSight(p) { return this.isImp(p) ? this.visionRadius(p) : this.visionRadius(p) / this.lights; },
   eye(p) { return { x: p.x, y: p.y - 8 }; },
-  canSeePoint(viewer, x, y, extra = 0) {
+  firstPerson() { return !!this.settings && this.settings.view === 'first'; },
+  // In first person nobody has eyes in the back of their head, and a weapon has to be pointed at someone.
+  looksAt(viewer, x, y) { return !this.firstPerson() || facesPoint(viewer, x, y, FIRST.sight); },
+  aimsAt(p, o) { return !this.firstPerson() || facesPoint(p, o.x, o.y, FIRST.aim); },
+  // shining: what's there gives off its own light. In a blackout that, or someone's beam, shows it from afar.
+  canSeePoint(viewer, x, y, extra = 0, shining = false) {
+    if (!this.looksAt(viewer, x, y)) return false;
     const r = this.visionRadius(viewer) + extra;
-    const e = this.eye(viewer);
-    if ((e.x - x) ** 2 + (e.y - y) ** 2 > r * r) return false;
+    const e = this.eye(viewer), d2 = (e.x - x) ** 2 + (e.y - y) ** 2;
+    if (d2 > r * r && !(this.isDark() && d2 < (this.fullSight(viewer) + extra) ** 2 && (shining || this.isLit(x, y)))) return false;
     return this.powerOn(viewer, 'xray') || Nav.los(e.x, e.y, x, y - 8);
   },
   // A camouflaged player is just another crate to everyone else.
   canSee(viewer, target) {
     if (!target.alive || target.inVent || (target.camo >= 0 && viewer !== target)) return false;
-    return this.canSeePoint(viewer, target.x, target.y);
+    return this.canSeePoint(viewer, target.x, target.y, 0, target.torch);
+  },
+
+  // ---------- blackouts and flashlights (first person) ----------
+  hasCuts() { return this.firstPerson() && this.settings.powerCuts !== false; },
+  nextCut() { return TORCH.cutEvery[0] + Math.random() * (TORCH.cutEvery[1] - TORCH.cutEvery[0]); },
+  isDark() { return this.firstPerson() && this.lights < 0.9; },
+  isLit(x, y) { return litUp(this.players, x, y) || litUp(this.fakes, x, y); },
+  canTorch(p) { return this.firstPerson() && this.state === 'play' && p.alive && !p.inVent && p.camo < 0; },
+  setTorch(p, on) { p.torch = !!on && this.canTorch(p) && p.charge > 0.04; },
+  updateTorches(dt) {
+    if (!this.firstPerson()) return;
+    for (const p of this.players) {
+      if (p.torch && !this.canTorch(p)) p.torch = false;
+      p.charge = p.torch ? Math.max(0, p.charge - dt / TORCH.drain) : Math.min(1, p.charge + dt / TORCH.fill);
+      if (p.charge <= 0) p.torch = false;
+    }
+    // Clones do what their owner does; a decoy keeps standing there as it was left.
+    for (const f of this.fakes) if (f.kind === 'clone') f.torch = this.players[f.owner].torch;
+  },
+  // Now and then the power fails by itself for a little while, but never on top of a sabotage.
+  updateCuts(dt) {
+    if (!this.hasCuts()) return;
+    if (this.cut > 0) { if ((this.cut -= dt) <= 0) this.endCut(); return; }
+    if (this.sab.type) { this.cutT = Math.max(this.cutT, 12); return; }
+    if ((this.cutT -= dt) > 0) return;
+    this.cut = TORCH.cutFor[0] + Math.random() * (TORCH.cutFor[1] - TORCH.cutFor[0]);
+    this.emit('cut', { on: 1 });
+  },
+  endCut(quiet) {
+    this.cut = 0; this.cutT = this.nextCut();
+    if (!quiet) this.emit('cut', { on: 0 });
+  },
+
+  // ---------- crew clues (first person) ----------
+  hasClues() { return this.firstPerson() && this.settings.clues !== false; },
+  updateClues(dt) { for (const p of this.players) for (const k of ['blood', 'racing', 'flat']) if (p[k] > 0) p[k] = Math.max(0, p[k] - dt); },
+  // Someone has just died: sensors close by flatline, and their helmet keeps the last thing it saw. look: who that
+  // was, or seemed to be (-1 the specimen). Who they really were is never kept with it.
+  lastMoment(v, body, look, from, how) {
+    if (!this.hasClues()) return;
+    for (const p of this.players) if (p !== v && p.alive && Math.hypot(p.x - v.x, p.y - v.y) < CLUES.near) p.flat = CLUES.flat;
+    v.blood = v.racing = v.flat = 0;
+    body.helmet = { helmet: true, victim: v.id, room: body.room, how, look, x: Math.round(v.x), y: Math.round(v.y), kx: Math.round(from.x), ky: Math.round(from.y), dark: this.isDark() ? 1 : 0 };
+  },
+  // What a player's heart sensor shows: how close the nearest living person is (0 nobody, 10 right here), whether
+  // a racing heart is near, a death nearby, and how long their own heart will race. Never who, or which way.
+  sensor(p) {
+    if (!p.alive) return [0, 0, 0, 0];
+    let best = Infinity, race = 0;
+    for (const o of this.players) {
+      if (o === p || !o.alive) continue;
+      const d = Math.hypot(o.x - p.x, o.y - p.y);
+      best = Math.min(best, d);
+      if (o.racing > 0 && d < CLUES.race) race = 1;
+    }
+    return [best < CLUES.near ? Math.ceil((1 - best / CLUES.near) * 10) : 0, race, p.flat > 0 ? 1 : 0, Math.ceil(p.racing)];
   },
 
   // Moves a player; human clients are told so they stop predicting from the old spot.
@@ -198,6 +265,8 @@ const Game = {
       this.record(cam, k, v, how, target, body);
       if (how === 'knife') this.emit('toast', { msg: `📼 The ${cam.room} camera recorded that!`, kind: 'bad' }, k.id);
     }
+    this.lastMoment(v, body, this.seenAs(from).id, from, how);
+    if (how === 'knife' && this.hasClues()) { k.blood = CLUES.blood; k.racing = CLUES.raceT; }
     if (how === 'knife') this.teleport(k, v.x, v.y);
     k.killCd = this.settings.killCd;
     // Witnesses blame whoever the killer looked like.
@@ -390,7 +459,7 @@ const Game = {
   hypnoTarget(p) {
     let best = null, bd = HYPNO_RANGE;
     for (const v of this.players) {
-      if (v === p || !v.alive || v.inVent || v.camo >= 0) continue;
+      if (v === p || !v.alive || v.inVent || v.camo >= 0 || (!p.isBot && !this.aimsAt(p, v))) continue;
       const d = Math.hypot(v.x - p.x, v.y - p.y);
       if (d < bd && Nav.los(p.x, p.y - 8, v.x, v.y - 8)) { bd = d; best = v; }
     }
@@ -399,7 +468,7 @@ const Game = {
   // Decoys and clones: copies of a player, wearing whatever disguise they had on. A decoy stands still;
   // clones run to somewhere nearby, each its own way.
   addFake(p, kind, life) {
-    const f = { fid: ++this.fakeSeq, owner: p.id, kind, x: p.x, y: p.y, facing: p.facing, moving: false, look: p.look, life, path: null, pi: 0, wait: 0 };
+    const f = { fid: ++this.fakeSeq, owner: p.id, kind, x: p.x, y: p.y, facing: p.facing, yaw: p.yaw, moving: false, look: p.look, life, path: null, pi: 0, wait: 0, torch: p.torch };
     if (kind === 'clone') {
       const rooms = MAP.rooms.filter((r) => { const c = MAP.roomCenter(r); return Math.hypot(c.x - p.x, c.y - p.y) < 900; });
       const to = MAP.randomPointIn(rooms.length ? rooms[Math.floor(Math.random() * rooms.length)] : MAP.rooms[0]);
@@ -431,6 +500,7 @@ const Game = {
       f.x += (dx / d) * step; f.y += (dy / d) * step;
       f.moving = true;
       if (Math.abs(dx) > 2) f.facing = dx > 0 ? 1 : -1;
+      f.yaw += angleTo(f.yaw, Math.atan2(dy, dx)) * Math.min(1, dt * 9);
       // Like a real player, it stops for a moment now and then.
       if (Math.random() < dt * 0.15) f.wait = 0.6 + Math.random() * 1.2;
     }
@@ -524,6 +594,7 @@ const Game = {
     if (!this.canSabotage()) return false;
     const s = this.sab;
     s.type = type; s.both = 0;
+    if (type === 'lights' && this.cut > 0) this.endCut(true); // now it's dark until someone fixes it
     s.holds = { reactor_a: {}, reactor_b: {} };
     if (type === 'reactor') s.timer = 40;
     if (type === 'o2') { s.timer = 45; s.o2Done = {}; s.code = String(Math.floor(10000 + Math.random() * 90000)); }
@@ -605,6 +676,7 @@ const Game = {
     this.bodies.push(body);
     const cam = this.watchingCam(v.x, v.y);
     if (cam) this.record(cam, { id: -1 }, v, 'specimen', null, body);
+    this.lastMoment(v, body, -1, s, 'specimen');
     s.feed = 2.5; s.target = -1; s.path = null;
     this.emit('kill', { k: -1, v: v.id, x: Math.round(v.x), y: Math.round(v.y), f: body.facing, how: 'specimen', sx: Math.round(s.x), sy: Math.round(s.y) });
     this.checkWin();
@@ -627,7 +699,7 @@ const Game = {
   },
   updateSabotage(dt) {
     const s = this.sab;
-    const lightsTarget = s.type === 'lights' ? VISION.lightsOff : 1;
+    const lightsTarget = s.type === 'lights' || this.cut > 0 ? (this.firstPerson() ? TORCH.dark : VISION.lightsOff) : 1;
     this.lights += (lightsTarget - this.lights) * Math.min(1, dt * 2.5);
     if (!s.type) { s.cooldown = Math.max(0, s.cooldown - dt); return; }
     if (s.type === 'specimen') {
@@ -658,13 +730,18 @@ const Game = {
     this.state = 'meeting';
     this.players.forEach((p) => { p.inVent = null; p.scanning = false; p.watching = false; p.moving = false; p.look = -1; p.lookT = 0; p.powerT = 0; p.camo = -1; });
     this.fakes = [];
+    this.players.forEach((p) => { p.torch = false; p.charge = 1; p.blood = p.racing = p.flat = 0; });
+    if (this.cut > 0) { this.endCut(true); this.lights = 1; }
     this.sab.holds = { reactor_a: {}, reactor_b: {} };
     if (this.isCritical() || this.sab.type === 'specimen') { this.sab.type = null; this.sab.cooldown = 20; this.spec = null; }
     const footage = this.recs.map(({ after, ...clip }) => clip);
     this.recs = [];
-    this.meeting = { phase: 'splash', timer: 2.7, caller, type, body, footage, votes: {}, queue: [], chatT: 0, schedule: [], ejected: null };
+    // Only a body somebody found still has a helmet to look at.
+    const helmet = (body && body.helmet) || null;
+    this.meeting = { phase: 'splash', timer: 2.7, caller, type, body, footage, helmet, votes: {}, queue: [], chatT: 0, schedule: [], ejected: null };
     Bots.onFootage(footage);
-    this.emit('meeting', { caller: caller.id, type, body: body ? { id: body.id, room: body.room } : null, footage });
+    if (helmet) Bots.onHelmet(helmet);
+    this.emit('meeting', { caller: caller.id, type, body: body ? { id: body.id, room: body.room } : null, footage, ...(helmet ? { helmet } : {}) });
   },
   tally() {
     const t = {};
@@ -675,7 +752,7 @@ const Game = {
     const m = this.meeting;
     m.phase = 'discuss';
     m.timer = this.settings.discuss;
-    m.queue = Bots.meetingTalk({ caller: m.caller, type: m.type, body: m.body, footage: m.footage }).sort((a, b) => a.t - b.t);
+    m.queue = Bots.meetingTalk({ caller: m.caller, type: m.type, body: m.body, footage: m.footage, helmet: m.helmet }).sort((a, b) => a.t - b.t);
     m.chatT = 0;
     if (m.timer <= 0) return this.beginVoting();
     this.emit('phase', { phase: 'discuss', timer: m.timer });
@@ -849,8 +926,11 @@ const Game = {
       }
       this.updateFakes(dt);
     }
+    this.updateClues(dt);
     Bots.global(dt);
-    for (const p of this.players) if (p.isBot) Bots.update(p, dt);
+    for (const p of this.players) if (p.isBot) { Bots.update(p, dt); Bots.turn(p, dt); }
+    this.updateTorches(dt);
+    if (this.state === 'play') this.updateCuts(dt);
     if (this.state === 'play') this.updateSabotage(dt);
     if (this.state === 'play') this.updateCameras(dt);
   },
@@ -896,14 +976,14 @@ const Game = {
         let best = null, bd = RANGE.kill + 25;
         for (const v of this.players) {
           // An impostor who knows it also knows their partners; one who doesn't can swing at anyone.
-          if (v === p || !v.alive || v.inVent || v.camo >= 0 || (this.isImp(p) && v.role === 'imp')) continue;
+          if (v === p || !v.alive || v.inVent || v.camo >= 0 || (this.isImp(p) && v.role === 'imp') || !this.aimsAt(p, v)) continue;
           const d = Math.hypot(v.x - p.x, v.y - p.y);
           if (d < bd && Nav.los(p.x, p.y - 8, v.x, v.y - 8)) { bd = d; best = v; }
         }
         // Superpower mode: a decoy or clone looks just like the real thing, up close too.
         let fake = null;
         for (const f of this.fakes) {
-          if (f.owner === p.id || (this.isImp(p) && this.players[f.owner].role === 'imp')) continue;
+          if (f.owner === p.id || (this.isImp(p) && this.players[f.owner].role === 'imp') || !this.aimsAt(p, f)) continue;
           const d = Math.hypot(f.x - p.x, f.y - p.y);
           if (d < bd && Nav.los(p.x, p.y - 8, f.x, f.y - 8)) { bd = d; fake = f; }
         }
@@ -911,6 +991,9 @@ const Game = {
         else if (best) { if (p.sheriff) this.shoot(p, best); else if (chaos) this.swing(p, best); else this.kill(p, best); }
         break;
       }
+      case 'torch':
+        this.setTorch(p, cmd.on);
+        break;
       case 'power':
         this.usePower(p, { room: typeof cmd.room === 'string' ? cmd.room : null });
         break;
@@ -984,6 +1067,7 @@ const Game = {
     if (p.camo >= 0 && d > 2) this.endPower(p);
     p.x = x; p.y = y;
     p.facing = cmd.f === -1 ? -1 : 1;
+    if (typeof cmd.yaw === 'number' && isFinite(cmd.yaw)) p.yaw = cmd.yaw % (Math.PI * 2);
     p.moving = !!cmd.m;
     const scan = p.scanning && MAP.stations.find((s) => s.type === 'scan');
     if (scan && Math.hypot(p.x - scan.x, p.y - scan.y) > RANGE.use + 60) p.scanning = false;
@@ -1008,24 +1092,27 @@ const Game = {
     const me = this.players[pid];
     const s = this.sab;
     const m = this.meeting;
+    // First person adds which way each one looks, last in its row.
+    const yaw = (o) => (this.firstPerson() ? [Math.round(o.yaw * 100) / 100] : []);
     return {
       s: this.state,
-      // [x, y, facing, moving, alive, inVent, scanning, look, power effects (1 speed, 2 force field), camo prop]
-      ps: this.players.map((p) => [Math.round(p.x), Math.round(p.y), p.facing, p.moving ? 1 : 0, p.alive ? 1 : 0, p.inVent ? 1 : 0, p.scanning ? 1 : 0, p.look, (this.powerOn(p, 'speed') ? 1 : 0) | (this.shielded(p) ? 2 : 0), p.camo]),
+      // [x, y, facing, moving, alive, inVent, scanning, look, power effects (1 speed, 2 force field, 4 flashlight, 8 blood), camo prop]
+      ps: this.players.map((p) => [Math.round(p.x), Math.round(p.y), p.facing, p.moving ? 1 : 0, p.alive ? 1 : 0, p.inVent ? 1 : 0, p.scanning ? 1 : 0, p.look, (this.powerOn(p, 'speed') ? 1 : 0) | (this.shielded(p) ? 2 : 0) | (p.torch ? 4 : 0) | (p.blood > 0 ? 8 : 0), p.camo, ...yaw(p)]),
       b: this.bodies.map((b) => [b.id, Math.round(b.x), Math.round(b.y), b.facing, b.reported ? 1 : 0]),
       // decoys and clones: [id, owner, x, y, facing, moving, look, kind]. Only the owner is told the kind (1 decoy, 2 clone).
-      fk: this.fakes.length ? this.fakes.map((f) => [f.fid, f.owner, Math.round(f.x), Math.round(f.y), f.facing, f.moving ? 1 : 0, f.look, f.owner === pid ? (f.kind === 'decoy' ? 1 : 2) : 0]) : null,
+      fk: this.fakes.length ? this.fakes.map((f) => [f.fid, f.owner, Math.round(f.x), Math.round(f.y), f.facing, f.moving ? 1 : 0, f.look, f.owner === pid ? (f.kind === 'decoy' ? 1 : 2) : 0, ...yaw(f), ...(this.firstPerson() ? [f.torch ? 1 : 0] : [])]) : null,
       sab: {
         type: s.type, timer: s.timer, cd: s.cooldown, o2: s.o2Done, code: s.type === 'o2' ? s.code : '',
         held: s.type === 'reactor' ? { reactor_a: this.reactorHeld('reactor_a'), reactor_b: this.reactorHeld('reactor_b') } : null,
       },
       lights: this.lights,
+      cut: this.cut > 0 ? 1 : 0,
       cams: this.settings.cameras ? MAP.cams.map((c) => Math.ceil(this.camOff[c.id] || 0)) : null,
       cw: this.settings.cameras ? this.camViewers().length : 0,
       spec: this.spec ? [Math.round(this.spec.x), Math.round(this.spec.y), this.spec.facing, this.spec.mode, this.spec.target] : null,
       btn: this.buttonCd,
       tasks: this.taskBar(),
-      me: me && { role: this.roleShown(me), sh: me.sheriff ? 1 : 0, alive: me.alive, tasks: me.tasks.map((t) => [t.station.id, t.done ? 1 : 0]), kcd: me.killCd, em: me.emergencies, tp: me.tp, vent: me.inVent, ss: me.unaware ? 0 : me.shifts, lt: Math.ceil(me.lookT), pw: me.power, pt: Math.round(me.powerT * 10) / 10, pc: Math.round(me.powerCd * 10) / 10, hy: me.hypno == null ? -1 : me.hypno },
+      me: me && { role: this.roleShown(me), sh: me.sheriff ? 1 : 0, alive: me.alive, tasks: me.tasks.map((t) => [t.station.id, t.done ? 1 : 0]), kcd: me.killCd, em: me.emergencies, tp: me.tp, vent: me.inVent, ss: me.unaware ? 0 : me.shifts, lt: Math.ceil(me.lookT), pw: me.power, pt: Math.round(me.powerT * 10) / 10, pc: Math.round(me.powerCd * 10) / 10, hy: me.hypno == null ? -1 : me.hypno, ch: Math.round(me.charge * 100) / 100, ...(this.hasClues() ? { hs: this.sensor(me) } : {}) },
       m: m && { phase: m.phase, timer: m.timer },
     };
   },

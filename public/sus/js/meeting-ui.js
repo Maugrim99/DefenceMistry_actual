@@ -3,12 +3,13 @@
 const MeetingUI = (() => {
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
-  let phase = '', callerId = null, cards = {}, myVote = false, timer = 0, lastSec = -1, built = false, footage = [];
+  let phase = '', callerId = null, cards = {}, myVote = false, timer = 0, lastSec = -1, built = false, footage = [], helmet = null;
 
   function start(ev) {
     phase = 'splash';
     callerId = ev.caller;
     footage = ev.footage || [];
+    helmet = ev.helmet || null;
     myVote = false;
     built = false;
     timer = 0;
@@ -96,10 +97,12 @@ const MeetingUI = (() => {
     m.classList.toggle('ghost-view', !me.alive);
     // Camera footage of a kill opens straight away; the button replays it.
     const fb = $('m-footage');
-    fb.classList.toggle('hidden', !footage.length);
-    fb.textContent = `📼 Footage${footage.length > 1 ? ` (${footage.length})` : ''}`;
-    fb.onclick = () => { Footage.open(footage); Sound.play('click'); };
-    if (footage.length) Footage.open(footage);
+    // The victim's own helmet camera comes first, then the rooms'.
+    const clips = [...(helmet ? [helmet] : []), ...footage];
+    fb.classList.toggle('hidden', !clips.length);
+    fb.textContent = `📼 Footage${clips.length > 1 ? ` (${clips.length})` : ''}`;
+    fb.onclick = () => { Footage.open(clips); Sound.play('click'); };
+    if (clips.length) Footage.open(clips);
   }
 
   function send(text) {

@@ -448,11 +448,14 @@ function buildMap(def) {
   }
 
   // ---------- Pre-rendered artwork ----------
-  function render() {
+  // floorOnly: just the floors with their markings and light, for the first-person view, which has walls and
+  // furniture of its own. scale: how many pixels per map pixel.
+  function render(floorOnly = false, scale = 1) {
     const W = cols * TILE, H = rows * TILE;
     const c = document.createElement('canvas');
-    c.width = W; c.height = H;
+    c.width = W * scale; c.height = H * scale;
     const g = c.getContext('2d');
+    g.scale(scale, scale);
     const rnd = mulberry32(1337);
     ambient.length = 0;
 
@@ -621,6 +624,8 @@ function buildMap(def) {
       if (x < cols - 1 && grid[idx(x + 1, y)] === 0) g.fillRect(X + TILE - 2, Y, 2, TILE);
       if (y < rows - 1 && grid[idx(x, y + 1)] === 0) g.fillRect(X, Y + TILE - 2, TILE, 2);
     }
+
+    if (floorOnly) { drawLights(g); return c; }
 
     // room labels, dark on light floors
     g.textAlign = 'center';
@@ -1610,7 +1615,7 @@ function buildMap(def) {
     id: def.id, name: def.name, short: def.short, theme,
     cols, rows, rooms, corridors, furniture, grid, vgrid, roomIndex, idx, inb,
     vents, ventById, stations, sabStations, stationById, cams, camById, camByRoom, monitor, blindRooms, button, spawn, specimen,
-    clutter, tileAt, blocksVision, roomAt, roomName, roomCenter, randomPointIn, sabRooms, render, drawVent, drawAmbient, drawProp,
+    clutter, tileAt, blocksVision, roomAt, roomName, roomCenter, randomPointIn, sabRooms, render, drawVent, drawAmbient, drawProp, screenColors, ambient,
     width: cols * TILE, height: rows * TILE,
   };
 }

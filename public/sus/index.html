@@ -11,7 +11,10 @@
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
+<canvas id="view3d" class="hidden"></canvas>
 <canvas id="game"></canvas>
+<div id="crosshair" class="hidden"></div>
+<div id="look-hint" class="hidden">Click to look around</div>
 <div id="grain"></div>
 
 <!-- ============ HUD ============ -->
@@ -23,6 +26,8 @@
       <div id="tasklist-items"></div>
     </div>
   </div>
+  <div id="sensor" class="hidden" title="Heart sensor: it beats faster the closer someone is"><canvas width="220" height="60"></canvas><b></b></div>
+  <div id="torch" class="hidden" title="Flashlight (T)"><kbd>T</kbd><svg viewBox="0 0 24 24"><path d="M2 9h11l4-3h2v12h-2l-4-3H2z" fill="currentColor"/><path d="M21.5 7v10" stroke="currentColor" stroke-width="1.6"/></svg><span><i></i></span></div>
   <div id="hud-top-right">
     <button class="icon-btn" id="btn-map" title="Map (Tab)">
       <svg viewBox="0 0 24 24"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M9 4v14M15 6v14" stroke="currentColor" stroke-width="2"/></svg>
@@ -124,6 +129,9 @@
         </div>
         <label class="opt-row toggle chaos-row"><span>Chaos mode<small>Nobody knows who the impostor is, not even the impostor</small></span><input type="checkbox" id="opt-chaos"><i></i></label>
         <label class="opt-row toggle powers-row"><span>Superpowers<small>Everyone gets one of 8 random powers: speed, camouflage, teleport, x-ray, force field, decoy, clones or hypnosis</small></span><input type="checkbox" id="opt-powers"><i></i></label>
+        <label class="opt-row toggle view-row"><span>First person<small>See the station through your own visor. Computers only: it needs a mouse</small></span><input type="checkbox" id="opt-view"><i></i></label>
+        <label class="opt-row toggle cuts-row"><span>Power cuts<small>Now and then the lights go out for a few seconds. Bring your flashlight</small></span><input type="checkbox" id="opt-cuts"><i></i></label>
+        <label class="opt-row toggle cuts-row"><span>Crew clues<small>Heart sensors for everyone, blood on killers for 10 seconds, and the victim's helmet camera at meetings</small></span><input type="checkbox" id="opt-clues"><i></i></label>
         <div id="opt-sliders"></div>
         <div class="imp-note" id="imp-note"></div>
         <label class="opt-row toggle"><span>Reveal role on eject</span><input type="checkbox" id="opt-confirm"><i></i></label>
@@ -207,6 +215,9 @@
         <div class="imp-note" id="lobby-imp-note"></div>
         <label class="opt-row toggle chaos-row"><span>Chaos mode<small>Nobody knows who the impostor is, not even the impostor</small></span><input type="checkbox" id="lobby-chaos"><i></i></label>
         <label class="opt-row toggle powers-row"><span>Superpowers<small>Everyone gets one of 8 random powers: speed, camouflage, teleport, x-ray, force field, decoy, clones or hypnosis</small></span><input type="checkbox" id="lobby-powers"><i></i></label>
+        <label class="opt-row toggle view-row"><span>First person<small>Everyone sees the station through their own visor. Computers only: it needs a mouse</small></span><input type="checkbox" id="lobby-view"><i></i></label>
+        <label class="opt-row toggle cuts-row"><span>Power cuts<small>Now and then the lights go out for a few seconds. Bring your flashlight</small></span><input type="checkbox" id="lobby-cuts"><i></i></label>
+        <label class="opt-row toggle cuts-row"><span>Crew clues<small>Heart sensors for everyone, blood on killers for 10 seconds, and the victim's helmet camera at meetings</small></span><input type="checkbox" id="lobby-clues"><i></i></label>
         <label class="opt-row toggle"><span>Reveal role on eject</span><input type="checkbox" id="lobby-confirm"><i></i></label>
         <label class="opt-row toggle"><span>Sheriff role</span><input type="checkbox" id="lobby-sheriff"><i></i></label>
         <label class="opt-row toggle"><span>Security cameras</span><input type="checkbox" id="lobby-cameras"><i></i></label>
@@ -252,7 +263,7 @@
         <h3>Shapeshifting</h3>
         <p>Once per game an impostor can press <kbd>G</kbd> to look exactly like another player for 30 seconds, and frame them. Watch for the purple puff: anyone seen changing shape is an impostor.</p>
         <h3>Loose specimen</h3>
-        <p>Impostors can sabotage the lab and release an alien <b>specimen</b>. It hunts anyone it sees, impostors included. Run, and hold the containment console in its lab to seal it away. It crawls back on its own after 45 seconds.</p>
+        <p>Impostors can sabotage the lab and release the specimen: a <b>giant snake</b>. It hunts anyone it sees, impostors included. You'll hear it sliding before you see it. Only its head bites, so you can step over the rest. Run, and hold the containment console in its lab to seal it away. It crawls back on its own after 45 seconds.</p>
         <h3>Security cameras</h3>
         <p>Most rooms have a camera; a few are <b>blind spots</b>. The live feeds can only be watched at the <b>security monitors</b> in the camera room (Security, Comms Tower or Control Room): walk up to the desk and press <kbd>E</kbd>. While anyone is watching, every camera glows brighter. A kill on a live camera also gets <b>recorded</b> and played at the next meeting. Impostors can stand beneath a camera and press <kbd>C</kbd> to switch it off for 30 seconds, but anyone who sees them do it, in person or on the monitors, knows who they are.</p>
         <h3>Pets</h3>
@@ -266,6 +277,9 @@
         <h3>Controls</h3>
         <table class="keys">
           <tr><td><kbd>WASD</kbd> / <kbd>Arrows</kbd></td><td>Move (or hold the mouse / drag on touch)</td></tr>
+          <tr><td>Mouse</td><td>First person: look around, and click to use what's in front of you. Knives and guns only reach someone you're looking at</td></tr>
+          <tr><td><kbd>T</kbd></td><td>First person: flashlight on or off. The battery recharges while it's off, and others can see your beam</td></tr>
+          <tr><td>♥</td><td>First person: your heart sensor beats faster the closer someone is, even through walls. A fast, spiky red beat means a killer is near, less than 20 seconds after a kill. A flat line means someone just died close by. Killers stay bloody for 10 seconds, and a reported victim's helmet camera is shown at the meeting</td></tr>
           <tr><td><kbd>E</kbd> / <kbd>Space</kbd></td><td>Use, tasks, emergency button, security monitors</td></tr>
           <tr><td><kbd>R</kbd></td><td>Report a body</td></tr>
           <tr><td><kbd>Q</kbd></td><td>Kill (impostor), or try your luck in Chaos mode</td></tr>
@@ -333,6 +347,7 @@
     <h2 id="pause-title">Paused</h2>
     <p class="pause-note" id="pause-note"></p>
     <label class="opt-row"><span>Volume</span><input type="range" id="pause-volume" min="0" max="1" step="0.05"></label>
+    <label class="opt-row"><span>Mouse speed</span><input type="range" id="pause-look" min="0.3" max="2.5" step="0.1"></label>
     <label class="opt-row toggle"><span>Meme sounds</span><input type="checkbox" id="pause-memes"><i></i></label>
     <label class="opt-row toggle"><span>Station motion</span><input type="checkbox" id="pause-motion"><i></i></label>
     <button class="play-btn small" id="pause-resume">Resume</button>
@@ -363,6 +378,7 @@
 <script src="js/render.js"></script>
 <script src="js/input.js"></script>
 <script src="js/ui.js"></script>
+<script type="module" src="js/fp/view.js"></script>
 <script src="js/main.js"></script>
 </body>
 </html>

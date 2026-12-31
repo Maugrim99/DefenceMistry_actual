@@ -65,6 +65,30 @@ const CAM_OFF_TIME = 30; // seconds a camera stays dark after an impostor switch
 const SHIFT_TIME = 30; // seconds an impostor's disguise lasts
 const VISION = { crew: 280, imp: 390, lightsOff: 0.33 };
 const WALK_SPEED = 205;
+// First-person matches (settings.view 'first'). A yaw is an angle on the floor plan: 0 looks right (+x), a
+// quarter turn looks down (+y). A knife, a gun or hypnosis only reaches someone within AIM of where you look;
+// anything within SIGHT of it can be seen (wider than a screen shows, as people glance around).
+// To make up for not seeing behind them, everyone sees a little further (range).
+const FIRST = { aim: Math.cos(1.05), sight: Math.cos(1.75), range: 1.2 };
+function facesPoint(o, x, y, minCos) {
+  const dx = x - o.x, dy = y - o.y, d = Math.hypot(dx, dy);
+  return d < 14 || (dx * Math.cos(o.yaw) + dy * Math.sin(o.yaw)) / d >= minCos;
+}
+// Flashlights and blackouts, first-person matches only. The battery lasts drain seconds and fills again in fill.
+// In the dark the crew see this fraction (dark) of their usual distance, and the whole of it in a beam.
+const TORCH = { drain: 40, fill: 20, beam: Math.cos(0.52), reach: 340, dark: 0.33, cutEvery: [70, 110], cutFor: [15, 20] };
+const inBeam = (h, x, y) => !!h.torch && Math.hypot(x - h.x, y - h.y) < TORCH.reach && facesPoint(h, x, y, TORCH.beam);
+// Whether anyone's flashlight shines on a spot, with no wall in the way.
+const litUp = (holders, x, y) => holders.some((h) => inBeam(h, x, y) && Nav.los(h.x, h.y - 8, x, y - 8));
+// Crew clues, first-person matches only: the heart sensor, blood on a killer and the helmet camera (times in seconds).
+// near: how far a sensor feels a living person. race: how far it feels a killer's racing heart, and raceT for how
+// long after the kill. blood: how long the stains last. flat: how long a sensor flatlines when someone dies nearby.
+const CLUES = { near: 400, race: 200, raceT: 20, blood: 10, flat: 2, notice: 220 };
+// The shortest way round from angle a to angle b.
+function angleTo(a, b) {
+  const d = (b - a) % (Math.PI * 2);
+  return d > Math.PI ? d - Math.PI * 2 : d < -Math.PI ? d + Math.PI * 2 : d;
+}
 
 // Lengths of the ejection clips in Sounds/, so the server can time the ejection screen.
 const CLIP_LEN = { ejectCrew: 10.1, ejectImp: 4.2 };

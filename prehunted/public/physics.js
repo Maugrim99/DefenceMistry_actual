@@ -1,12 +1,12 @@
 'use strict';
 // How a player's own creature moves. Runs in that player's browser (and in the tests).
 const Physics = (() => {
-  const { S, WATER, sizeOf, angle, floorAt, lavaAt } = typeof module !== 'undefined' ? require('./shared') : Shared;
+  const { S, WATER, chargeFor, sizeOf, angle, floorAt, lavaAt } = typeof module !== 'undefined' ? require('./shared') : Shared;
   const STEP = 1 / 120;
 
   function createBody(kind = 'spear', stage = 0) {
     return { kind, stage, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, grounded: false, air: 0, energy: 1, stun: 0, slow: 0,
-      charge: 0, roll: 0, dive: 0, divePitch: 0, brace: false, drawing: false, carrying: false, flapped: 0, slide: 0 };
+      charge: 0, roll: 0, dive: 0, divePitch: 0, brace: false, drawing: false, carrying: false, rock: false, flapped: 0, slide: 0 };
   }
   function knock(b, vx, vy, vz, stun) {
     b.vx = vx; b.vy = vy; b.vz = vz;
@@ -14,7 +14,7 @@ const Physics = (() => {
     b.charge = b.roll = b.dive = 0; b.grounded = false; b.air = 1; b.slide = 0.3;
   }
   // The special moves that change how you move. The server decides whether they are allowed.
-  const startCharge = (b) => { b.charge = S.creatures.trike.charge; };
+  const startCharge = (b) => { b.charge = chargeFor(b.stage); };
   function startRoll(b, input) {
     const m = Math.hypot(input.x, input.z), yaw = m > 0.1 ? Math.atan2(input.x, input.z) : b.yaw;
     b.roll = S.creatures.bow.roll; b.yaw = yaw;
@@ -55,7 +55,7 @@ const Physics = (() => {
       if (want > 0.1) { const side = angle(wantYaw - input.look); heading = input.look + Math.max(-1.2, Math.min(1.2, side)) * (Math.abs(side) > 2.2 ? 0 : 1); }
       const back = want > 0.1 && Math.abs(angle(wantYaw - input.look)) > 2.2;
       turnTo(b, heading, c.turn * dt);
-      const speed = (back ? 5 : want > 0.1 ? c.glide : c.glide * 0.75) * (b.carrying ? 0.8 : 1) * (b.slow > 0 ? 0.6 : 1), k = Math.min(1, dt * 3);
+      const speed = (back ? 5 : want > 0.1 ? c.glide : c.glide * 0.75) * (b.carrying ? 0.8 : b.rock ? 0.9 : 1) * (b.slow > 0 ? 0.6 : 1), k = Math.min(1, dt * 3);
       b.vx += (Math.sin(b.yaw) * speed - b.vx) * k; b.vz += (Math.cos(b.yaw) * speed - b.vz) * k;
     } else {
       let gx = input.x, gz = input.z, speed = c.speed * pace;

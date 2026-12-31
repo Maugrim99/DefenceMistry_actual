@@ -28,7 +28,7 @@ const RemoteNet = {
     const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
     const ws = new WebSocket(`${proto}//${location.host}/sus/ws`);
     this.ws = ws;
-    ws.onopen = () => this.raw({ ...intent, name: profile.name, color: profile.color, cos: profile.cos });
+    ws.onopen = () => this.raw({ ...intent, name: profile.name, color: profile.color, cos: profile.cos, can3d: UI.can3d() });
     ws.onmessage = (ev) => {
       let msg;
       try { msg = JSON.parse(ev.data); } catch (e) { return; }

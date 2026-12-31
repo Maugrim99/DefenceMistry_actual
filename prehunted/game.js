@@ -1,10 +1,12 @@
 'use strict';
 // The rules of Pre-Hunted, with no networking. server.js passes in what players do and calls step().
 // Each player's browser moves their own creature; everything else (hits, food, growth, lava) is decided here.
-const { S, KINDS, HUNTERS, sizeOf, healthOf, angle, makeWorld, floorAt, lavaAt } = require('./public/shared');
+const { S, KINDS, HUNTERS, sizeOf, healthOf, angle, makeWorld, breakSolid, rockAt, chargeFor, coverAt, floorAt, lavaAt } = require('./public/shared');
 const { createPrey } = require('./prey');
 const { createVolcano } = require('./volcano');
 const { createCrocs } = require('./crocs');
+const { createStampede } = require('./stampede');
+const { giveAwards } = require('./awards');
 
 const SEEN = 0.1; // players see each other this far in the past, so hits are judged by where targets were then
 const SHOT = S.shots;
@@ -12,7 +14,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 function createGame({ emit = () => {}, rnd = Math.random, seconds = 600, players: count = 2, seed = Math.floor(rnd() * 1e9) }) {
   const world = makeWorld(seed, count), players = new Map(), items = new Map(), V = S.volcano;
-  const g = { time: -S.countdown, seconds, seed, world, players, items, phase: 'play', winner: null, results: null, shots: [], eruptsAt: seconds * V.at, standAt: seconds - V.lastStand, bushes: world.bushes.map(() => 0) };
+  const g = { time: -S.countdown, seconds, seed, world, players, items, phase: 'play', winner: null, results: null, awards: [], alpha: null, shots: [], eruptsAt: seconds * V.at, standAt: seconds - V.lastStand, bushes: world.bushes.map(() => 0) };
   let nextId = 1000;
   g.newId = () => nextId++;
   g.lava = () => lavaAt(world, g.time, seconds);
@@ -21,8 +23,9 @@ function createGame({ emit = () => {}, rnd = Math.random, seconds = 600, players
   const C = (p) => S.creatures[p.kind];
   g.radiusOf = (p) => C(p).size[0] * sizeOf(p.stage);
   const tall = (p) => C(p).size[1] * sizeOf(p.stage);
-  const strength = (p) => 1 + S.stronger * p.stage;
   const isHunter = (p) => HUNTERS.includes(p.kind);
+  const strength = (p) => (isHunter(p) ? S.tips.damage[p.stage] : 1 + S.stronger * p.stage);
+  const tally = (p, what, n = 1) => { p.did[what] = (p.did[what] || 0) + n; }, record = (p, what, n) => { p.did[what] = Math.max(p.did[what] || 0, n); }; // for the awards
   const isBig = (p) => p.kind === 'rex' || p.kind === 'trike';
   const live = () => g.phase === 'play' && g.time >= 0;
 
@@ -55,7 +58,7 @@ function createGame({ emit = () => {}, rnd = Math.random, seconds = 600, players
     const at = clearSpot(0.85, g.living().filter((q) => q !== p));
     Object.assign(p, {
       kind, next: null, stage: 0, growth: 0, hp: healthOf(kind, 0), alive: true, x: at.x, z: at.z, y: world.height(at.x, at.z), yaw: Math.atan2(-at.x, -at.z), flags: 1, onGround: true,
-      spears: S.creatures.spear.spears, emptyAt: 0, attackAt: 0, attackedAt: -9, specialAt: 0, chargeUntil: 0, braceUntil: 0, rollUntil: 0, diveUntil: 0, struck: new Set(),
+      spears: S.creatures.spear.spears, emptyAt: 0, attackAt: 0, attackedAt: -9, specialAt: 0, chargeUntil: 0, braceUntil: 0, rollUntil: 0, diveUntil: 0, struck: new Set(), chompAt: 0, ran: 0, rock: false,
       carrying: null, heldBy: null, croc: null, grabUntil: 0, safeUntil: Math.max(0, g.time) + S.safeSeconds, slowUntil: 0, looseUntil: 0, hurtBy: null, hurtAt: -99, trail: [], livesAt: Math.max(0, g.time), scoreAt: p.score,
     });
     p.lives++;
@@ -64,12 +67,32 @@ function createGame({ emit = () => {}, rnd = Math.random, seconds = 600, players
     tell(p);
   }
   function putBack(p, vx = 0, vy = 0, vz = 0) {
-    p.epoch++; p.budget = 6; p.trail.length = 0;
+    p.epoch++; p.budget = 6; p.trail.length = 0; stir(p);
     emit('place', { x: p.x, y: p.y, z: p.z, yaw: p.yaw, vx, vy, vz, kind: p.kind, stage: p.stage, epoch: p.epoch }, p.id);
   }
   const tell = (p) => { p.dirty = true; };
+  const stir = (p) => { p.stirredAt = g.time; if (p.hidden) { p.hidden = false; p.leftCoverAt = g.time; tell(p); } }; // seen again
+  // Whoever stands still in tall grass or ferns disappears. Not in the last stand, or it could end with
+  // nobody to be found, and never the Alpha.
+  function stepHiding() {
+    const { edge } = g.lava(), all = g.living();
+    for (const p of all) {
+      p.covered = p.id !== g.alpha && S.hide.kinds.includes(p.kind) && g.time < g.standAt && !p.heldBy && p.onGround && p.y < world.height(p.x, p.z) + 0.5 && Math.hypot(p.x, p.z) < edge && !!coverAt(world, p.x, p.z);
+      if (!p.covered || all.some((q) => q !== p && Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z) < S.hide.near + g.radiusOf(q))) stir(p);
+      else if (!p.hidden && g.time - p.stirredAt >= S.hide.still) { p.hidden = true; tell(p); }
+    }
+  }
+  // The crown goes to whoever leads, once they have been alive for a while. Taking it needs a clear lead.
+  function stepAlpha(dt) {
+    const now = players.get(g.alpha), holds = now && now.alive && !now.gone;
+    if (holds) tally(now, 'alpha', dt);
+    let best = holds ? now : null;
+    for (const p of g.living()) if (p !== now && p.score >= S.alpha.points && g.time - p.livesAt >= S.alpha.alive && p.score > (best ? best.score * (best === now ? S.alpha.ahead : 1) : 0)) best = p;
+    const id = best ? best.id : null;
+    if (id !== g.alpha) { g.alpha = id; emit('alpha', { id }); }
+  }
   function addPlayer(id, name) {
-    const p = { id, name, bag: [], kind: null, next: null, score: 0, kills: 0, meals: 0, lives: 0, alive: false, out: false, gone: false, backAt: 0, epoch: 0, trail: [], best: 0, history: [] };
+    const p = { id, name, bag: [], kind: null, next: null, score: 0, kills: 0, meals: 0, lives: 0, alive: false, out: false, gone: false, hidden: false, covered: false, stirredAt: 0, leftCoverAt: -9, foe: null, did: {}, backAt: 0, epoch: 0, trail: [], best: 0, history: [] };
     players.set(id, p);
     if (g.time > g.standAt) { p.out = true; tell(p); } else spawn(p);
     return p;
@@ -91,6 +114,9 @@ function createGame({ emit = () => {}, rnd = Math.random, seconds = 600, players
     const high = p.kind === 'ptero' ? m.y > world.height(m.x, m.z) + S.creatures.ptero.ceiling + 1.5 : m.y > p.y + 0.05 && g.time > p.looseUntil && m.y > Math.max(floor, p.groundY) + 2.2;
     if (far > p.budget || high || m.y < world.height(m.x, m.z) - 0.8 || Math.hypot(m.x, m.z) > world.R + 0.5) { putBack(p); return false; }
     p.budget -= far;
+    if (g.time < p.chargeUntil) p.ran += far;
+    if (p.carrying) { p.flown += far; record(p, 'flight', p.flown); }
+    if (far > 0.02 || Math.abs(m.y - p.y) > 0.05) stir(p);
     p.x = m.x; p.y = m.y; p.z = m.z; p.yaw = angle(m.yaw); p.flags = m.flags & 15; // 1 on the ground, 2 diving, 4 stunned, 8 drawing the bow
     p.onGround = p.y <= floor + 0.25;
     if (p.onGround) {
@@ -123,12 +149,14 @@ function createGame({ emit = () => {}, rnd = Math.random, seconds = 600, players
       amount *= side < 1.05 ? C(t).frill : side > 2.1 ? C(t).rear : 1;
     }
     const dealt = Math.min(t.hp, amount);
+    stir(t);
     t.hp -= dealt;
     if (t.hp < 0.5) t.hp = 0;
     tell(t);
     if (by && by !== t) {
       t.hurtBy = by.id; t.hurtAt = g.time;
       score(by, dealt * (isBig(t) && !isBig(by) ? S.points.bigGame : 1));
+      if (g.time - by.leftCoverAt < 1.2) record(by, 'ambush', dealt);
     }
     emit('hit', { id: t.id, by: by ? by.id : null, amount: Math.max(1, Math.round(dealt)), how });
     if (!t.hp) die(t, by, how);
@@ -136,12 +164,18 @@ function createGame({ emit = () => {}, rnd = Math.random, seconds = 600, players
   }
   function die(t, by, how) {
     if (!by && g.time - t.hurtAt < S.creditSeconds) by = players.get(t.hurtBy) || null;
+    const crowned = g.alpha === t.id;
     letGo(t); breakHold(t);
-    t.alive = false; t.out = g.time >= g.standAt; t.backAt = g.time + S.respawnSeconds;
-    t.history.push({ kind: t.kind, points: t.score - t.scoreAt, seconds: g.time - t.livesAt });
-    if (by && !by.gone && by !== t) { score(by, S.points.kill + S.points.stage * t.stage); by.kills++; if (by.alive) grow(by); }
+    t.alive = false; t.rock = false;
+    if (how === 'croc') tally(t, 'croc'); else if (how === 'mammoth') tally(t, 'trampled'); else if (['lava', 'meteor', 'fire'].includes(how)) tally(t, 'burnt'); t.out = g.time >= g.standAt; t.backAt = g.time + S.respawnSeconds;
+    t.history.push({ kind: t.kind, points: t.score - t.scoreAt, seconds: g.time - t.livesAt, stage: t.stage });
+    if (by && !by.gone && by !== t) { 
+      score(by, (S.points.kill + S.points.stage * t.stage) * (crowned ? S.alpha.times : 1)); by.kills++; if (by.alive) grow(by);
+      if (by.foe === t.id) { by.foe = null; score(by, S.revenge); tally(by, 'revenge'); emit('revenge', { id: t.id }, by.id); }
+      t.foe = by.id;
+    }
     dropMeat(t.x, t.z, 3 + t.stage);
-    emit('die', { id: t.id, by: by ? by.id : null, how, kind: t.kind, with: by ? by.kind : null, x: +t.x.toFixed(1), y: +t.y.toFixed(1), z: +t.z.toFixed(1), out: t.out });
+    emit('die', { id: t.id, by: by ? by.id : null, how, kind: t.kind, alpha: crowned || undefined, with: by ? by.kind : null, x: +t.x.toFixed(1), y: +t.y.toFixed(1), z: +t.z.toFixed(1), out: t.out });
     t.stage = 0; t.growth = 0;
     t.next = t.out ? null : draw(t);
     tell(t);
@@ -174,6 +208,7 @@ function createGame({ emit = () => {}, rnd = Math.random, seconds = 600, players
     g.phase = 'over';
     const list = [...players.values()].sort((a, b) => b.score - a.score || b.kills - a.kills);
     g.results = list.map((p) => ({ id: p.id, score: Math.round(p.score), kills: p.kills, meals: p.meals, best: p.best, survivor: p.id === g.survivor }));
+    g.awards = giveAwards(list.filter((p) => !p.gone));
     g.winner = list[0] ? list[0].id : null;
     emit('over', {});
   }
@@ -220,18 +255,30 @@ function createGame({ emit = () => {}, rnd = Math.random, seconds = 600, players
       if (d < near) { near = d; best = q; }
     };
     for (const q of g.living()) if (q !== p && open(q) && q.heldBy !== p.id) look(q, past(q), g.radiusOf(q), tall(q));
-    for (const a of beasts()) look(a, a, a.croc ? 1.3 : 0.4, 0.9);
+    for (const a of beasts()) look(a, seenAt(a), a.mammoth ? S.stampede.radius : a.croc ? 1.3 : 0.4, a.mammoth ? S.stampede.tall : 0.9);
     return best;
   }
-  function strike(p, q, amount, how) {
+  // The nearest tree or stone in front of a T. rex breaks for good.
+  function smash(p, reach, arc) {
+    let best = null, near = reach * sizeOf(p.stage);
+    for (const s of world.solids) {
+      const dx = s.x - p.x, dz = s.z - p.z, d = Math.hypot(dx, dz) - s.r;
+      if (!s.middle && d < near && p.y < s.top && Math.abs(angle(Math.atan2(dx, dz) - p.yaw)) < arc + s.r / Math.max(s.r, d + s.r)) { near = d; best = s; }
+    }
+    if (!best) return false;
+    breakSolid(world, best.id); tally(p, 'smashed');
+    emit('broke', { id: best.id, by: p.id });
+    return true;
+  }
+  function strike(p, q, amount, how, from = p) {
     if (!q) return;
-    if (q.trail) hurt(q, amount * strength(p), p, how, p); else { hurtBeast(q, amount * strength(p), p); emit('nip', { x: q.x, z: q.z }); }
+    if (q.trail) hurt(q, amount * strength(p), p, how, from); else { hurtBeast(q, amount * strength(p), p); if (!q.mammoth) emit('nip', { x: q.x, z: q.z }); }
   }
   function launch(p, kind, yaw, pitch, speed, damage) {
     const up = tall(p) * 0.78, c = Math.cos(pitch);
-    const s = { id: g.newId(), by: p.id, kind, x: p.x + Math.sin(yaw) * 0.6, y: p.y + up, z: p.z + Math.cos(yaw) * 0.6, vx: Math.sin(yaw) * c * speed, vy: Math.sin(pitch) * speed, vz: Math.cos(yaw) * c * speed, damage, dies: g.time + SHOT[kind].life };
+    const s = { id: g.newId(), by: p.id, kind, from: { x: p.x, z: p.z }, x: p.x + Math.sin(yaw) * 0.6, y: p.y + up, z: p.z + Math.cos(yaw) * 0.6, vx: Math.sin(yaw) * c * speed, vy: Math.sin(pitch) * speed, vz: Math.cos(yaw) * c * speed, damage, dies: g.time + SHOT[kind].life };
     g.shots.push(s);
-    emit('shot', { id: s.id, by: p.id, kind, x: s.x, y: s.y, z: s.z, vx: s.vx, vy: s.vy, vz: s.vz });
+    emit('shot', { id: s.id, by: p.id, kind, tip: Math.min(2, p.stage), x: s.x, y: s.y, z: s.z, vx: s.vx, vy: s.vy, vz: s.vz });
   }
   function attack(id, m) {
     const p = players.get(id);
@@ -259,10 +306,15 @@ function createGame({ emit = () => {}, rnd = Math.random, seconds = 600, players
       launch(p, 'arrow', m.yaw, pitch, c.arrowSpeed * (0.55 + 0.45 * k), c.least + (c.damage - c.least) * k);
       act = 'throw';
     } else if (p.kind === 'ptero' && !p.onGround) {
-      if (p.carrying) { p.attackAt = g.time; return false; }
+      if (p.carrying || p.rock) { p.attackAt = g.time; return false; }
       p.diveUntil = g.time + c.dive; p.struck.clear();
       act = 'dive';
+    } else if (p.kind === 'rex' && p.stage >= S.chomp.stage && g.time >= p.chompAt) { // the first bite after a wait goes through anything
+      const q = inFront(p, p.yaw, c.reach, c.arc), broke = smash(p, c.reach, c.arc);
+      if (q || broke) { p.chompAt = g.time + S.chomp.wait; act = 'chomp'; }
+      strike(p, q, c.damage * S.chomp.more, 'chomp', null);
     } else strike(p, inFront(p, p.yaw, c.reach, c.arc), p.kind === 'ptero' ? c.peck : c.damage, { rex: 'bite', trike: 'horns', ptero: 'peck' }[p.kind]);
+    stir(p);
     emit('act', { id, act });
     tell(p);
     return true;
@@ -272,19 +324,45 @@ function createGame({ emit = () => {}, rnd = Math.random, seconds = 600, players
     if (!can(p) || p.heldBy) return false;
     const c = C(p);
     if (p.carrying) { release(p); return true; }
+    if (p.rock) { if (p.onGround) return false; dropRock(p); return true; }
     if (g.time < p.specialAt) return false;
     if (p.kind === 'trike') {
       if (!p.onGround) return false;
-      p.chargeUntil = g.time + c.charge; p.struck.clear();
+      p.chargeUntil = g.time + chargeFor(p.stage); p.ran = 0; p.struck.clear();
     } else if (p.kind === 'spear') p.braceUntil = g.time + c.brace;
     else if (p.kind === 'bow') p.rollUntil = g.time + c.roll;
     else if (p.kind === 'rex') {
       for (const q of g.living()) if (q !== p && g.time >= q.safeUntil && Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z) < c.roar * sizeOf(p.stage)) { q.slowUntil = g.time + c.roarSeconds; emit('slow', { seconds: c.roarSeconds }, q.id); }
-    } else if (!grab(p)) return false;
+    } else if (!grab(p)) return pickRock(p);
     p.specialAt = g.time + c.specialWait; p.safeUntil = Math.min(p.safeUntil, g.time);
+    stir(p);
     emit('act', { id, act: { trike: 'charge', spear: 'brace', bow: 'roll', rex: 'roar', ptero: 'grab' }[p.kind] });
     tell(p);
     return true;
+  }
+  function pickRock(p) {
+    if (p.stage < S.rock.stage || !rockAt(world, p.x, p.y, p.z)) return false;
+    p.rock = true; p.diveUntil = 0; stir(p); tell(p);
+    emit('act', { id: p.id, act: 'pick' });
+    return true;
+  }
+  function dropRock(p) { // straight down
+    p.rock = false; p.specialAt = g.time + S.rock.wait; tell(p);
+    const s = { id: g.newId(), by: p.id, kind: 'rock', from: { x: p.x, z: p.z }, x: p.x, y: p.y - 0.8, z: p.z, vx: 0, vy: -1, vz: 0, dies: g.time + SHOT.rock.life };
+    s.blast = S.rock.blast * (1 + S.bigger * (p.stage - S.rock.stage)); g.shots.push(s);
+    emit('shot', { id: s.id, by: p.id, kind: 'rock', x: s.x, y: s.y, z: s.z, vx: 0, vy: -1, vz: 0 });
+  }
+  function rockLands(s, by) {
+    let hits = 0; const near = (x, z, r) => 1 - Math.max(0, Math.hypot(x - s.x, z - s.z) - r) / s.blast * 0.7;
+    for (const q of g.living()) {
+      const at = past(q), k = near(at.x, at.z, g.radiusOf(q));
+      if (q === by || k <= 0.3 || !open(q) || q.heldBy || at.y > s.y + 3 || at.y + tall(q) < s.y - 3) continue;
+      const a = Math.atan2(at.x - s.x, at.z - s.z); hits++;
+      shove(q, Math.sin(a) * S.rock.push * k, 4, Math.cos(a) * S.rock.push * k, 0.4);
+      hurt(q, S.rock.damage * k, by, 'rock');
+    }
+    for (const a of beasts()) { const k = near(a.x, a.z, a.mammoth ? S.stampede.radius : 0.4); if (k > 0.3) hurtBeast(a, S.rock.damage * k, by); }
+    record(by, 'bomb', hits);
   }
   function grab(p) {
     if (p.onGround) return false;
@@ -295,7 +373,7 @@ function createGame({ emit = () => {}, rnd = Math.random, seconds = 600, players
       if (d < near) { near = d; best = q; }
     }
     if (!best) return false;
-    p.carrying = best.id; p.grabUntil = g.time + C(p).carry; best.heldBy = p.id; best.braceUntil = 0; best.hurtBy = p.id; best.hurtAt = g.time;
+    p.carrying = best.id; p.flown = 0; p.grabUntil = g.time + C(p).carry; best.heldBy = p.id; best.braceUntil = 0; best.hurtBy = p.id; best.hurtAt = g.time;
     p.diveUntil = 0;
     emit('held', { id: best.id, by: p.id });
     hurt(best, C(p).claws * strength(p), p, 'claws');
@@ -310,7 +388,7 @@ function createGame({ emit = () => {}, rnd = Math.random, seconds = 600, players
     emit('held', { id: q.id, by: null });
     if (q.alive) putBack(q, Math.sin(p.yaw) * 6, 0, Math.cos(p.yaw) * 6);
   }
-  const letGo = (p) => { if (p.carrying) release(p); };
+  const letGo = (p) => { if (p.carrying) release(p); if (p.rock) dropRock(p); };
   const breakHold = (p) => { if (p.croc) g.crocs.letGo(p.croc); else if (p.heldBy) release(players.get(p.heldBy)); };
   // A crocodile takes hold of someone, and lets go again.
   g.seize = (p, c) => {
@@ -331,9 +409,14 @@ function createGame({ emit = () => {}, rnd = Math.random, seconds = 600, players
     dropMeat(c.x, c.z, S.croc.meat);
     emit('crocDead', { by: by ? by.id : null, x: +c.x.toFixed(1), z: +c.z.toFixed(1) });
   };
-  // Animals and crocodiles are hurt alike.
-  const beasts = () => [...g.prey.living(), ...g.crocs.visible()];
-  const hurtBeast = (q, amount, by) => (q.croc ? g.crocs.hurt(q, amount, by) : g.prey.hurt(q, amount));
+  g.mammothShare = (p, dealt, share) => {
+    score(p, S.stampede.reward * share); tally(p, 'mammoth', dealt);
+    if (share >= S.stampede.share && p.alive) grow(p);
+  };
+  // Animals, mammoths and crocodiles are hurt alike.
+  const beasts = () => [...g.prey.living(), ...g.crocs.visible(), ...g.herd.living()];
+  const seenAt = (a) => (a.mammoth && a.was[0]) || a; // mammoths are fast, so they are hit where the players saw them
+  const hurtBeast = (q, amount, by) => (q.mammoth ? g.herd.hurt(q, amount, by) : q.croc ? g.crocs.hurt(q, amount, by) : g.prey.hurt(q, amount));
 
   // ---------- Every update ----------
   function stepShots(dt) {
@@ -345,15 +428,17 @@ function createGame({ emit = () => {}, rnd = Math.random, seconds = 600, players
         s.vy -= SHOT[s.kind].gravity * d; s.x += s.vx * d; s.y += s.vy * d; s.z += s.vz * d;
         const t = targets.find(({ p, at, r, high }) => p.id !== s.by && p.alive && open(p) && s.y > at.y - 0.2 && s.y < at.y + high + 0.2 && Math.hypot(s.x - at.x, s.z - at.z) < r);
         if (t) { hit = t.p; end = 'hit'; break; }
-        const a = prey.find((q) => s.y < q.y + 1.2 && Math.hypot(s.x - q.x, s.z - q.z) < (q.croc ? 1.3 : 0.65));
+        const a = prey.find((q) => { const at = seenAt(q); return s.y < q.y + (q.mammoth ? S.stampede.tall : 1.2) && Math.hypot(s.x - at.x, s.z - at.z) < (q.mammoth ? S.stampede.radius + 0.2 : q.croc ? 1.3 : 0.65); });
         if (a) { hit = a; end = 'hit'; break; }
         if (g.time > s.dies || Math.hypot(s.x, s.z) > world.R + 6) end = 'lost';
         else if (s.y < world.height(s.x, s.z) || world.solids.some((q) => s.y < q.top && Math.hypot(q.x - s.x, q.z - s.z) < q.r)) end = 'stuck';
       }
       if (!end) return true;
-      emit('shotEnd', { id: s.id, x: +s.x.toFixed(2), y: +s.y.toFixed(2), z: +s.z.toFixed(2), end });
+      emit('shotEnd', { id: s.id, x: +s.x.toFixed(2), y: +s.y.toFixed(2), z: +s.z.toFixed(2), end, rock: s.kind === 'rock' || undefined });
       if (s.kind === 'spear' && Math.hypot(s.x, s.z) < world.R) addItem('spear', s.x - s.vx * 0.02, s.z - s.vz * 0.02, 25);
       const by = players.get(s.by);
+      if (s.kind === 'rock') { if (by && end !== 'lost') rockLands(s, by); return false; }
+      if (hit && hit.trail && by) record(by, 'shot', Math.hypot(s.x - s.from.x, s.z - s.from.z));
       if (hit && by) { if (hit.trail) hurt(hit, s.damage * strength(by), by, s.kind, { x: s.x - s.vx, z: s.z - s.vz }); else hurtBeast(hit, s.damage * strength(by), by); }
       return false;
     });
@@ -361,7 +446,7 @@ function createGame({ emit = () => {}, rnd = Math.random, seconds = 600, players
   function stepRush(p) { // a charge or a dive hits whoever is in the way
     const charge = p.kind === 'trike' && g.time < p.chargeUntil, dive = p.kind === 'ptero' && g.time < p.diveUntil;
     if (!charge && !dive) return;
-    const c = C(p), size = sizeOf(p.stage);
+    const c = C(p), size = sizeOf(p.stage), blow = () => Math.min(c.chargeMost, c.chargeDamage + c.chargePerMetre * p.ran); // builds up with every metre
     for (const q of g.living()) {
       if (q === p || p.struck.has(q.id) || q.heldBy || !open(q)) continue;
       const at = past(q), dx = at.x - p.x, dz = at.z - p.z, d = Math.hypot(dx, dz), room = g.radiusOf(p) + g.radiusOf(q);
@@ -374,10 +459,13 @@ function createGame({ emit = () => {}, rnd = Math.random, seconds = 600, players
         hurt(p, S.creatures.spear.braceDamage * strength(q), q, 'brace'); // straight past the frill
         return;
       }
-      if (charge) { shove(q, Math.sin(p.yaw) * 13, 6, Math.cos(p.yaw) * 13, 0.7); hurt(q, c.chargeDamage * strength(p), p, 'charge', p); }
+      if (charge) { shove(q, Math.sin(p.yaw) * 13, 6, Math.cos(p.yaw) * 13, 0.7); hurt(q, blow() * strength(p), p, 'charge', p); p.ran = 0; }
       else { p.diveUntil = Math.min(p.diveUntil, g.time + 0.1); hurt(q, c.damage * strength(p), p, 'dive', p); return; }
     }
-    for (const a of beasts()) if (!p.struck.has(a.id) && Math.hypot(a.x - p.x, a.z - p.z) < g.radiusOf(p) + 1.2 && Math.abs(a.y - p.y) < 2) { p.struck.add(a.id); hurtBeast(a, 40, p); }
+    for (const a of beasts()) {
+      if (p.struck.has(a.id) || Math.hypot(a.x - p.x, a.z - p.z) > g.radiusOf(p) + (a.mammoth ? S.stampede.radius + 0.6 : 1.2) || Math.abs(a.y - p.y) > (a.mammoth ? 3.6 : 2)) continue;
+      p.struck.add(a.id); hurtBeast(a, (charge ? blow() : c.damage) * strength(p), p); if (charge && a.mammoth) p.ran = 0;
+    }
   }
   function step(dt) {
     if (g.phase !== 'play') return;
@@ -399,7 +487,10 @@ function createGame({ emit = () => {}, rnd = Math.random, seconds = 600, players
     stepItems();
     g.prey.step(dt);
     g.crocs.step(dt);
+    g.herd.step(dt);
     g.volcano.step();
+    stepAlpha(dt);
+    stepHiding();
     for (const p of everyone()) if (!p.alive && !p.out && g.time >= p.backAt) spawn(p);
     if (g.time >= seconds) finish(); else if (g.time >= g.standAt) checkOver();
   }
@@ -408,15 +499,19 @@ function createGame({ emit = () => {}, rnd = Math.random, seconds = 600, players
     if (!p || p.gone) return;
     letGo(p); breakHold(p);
     p.gone = true; p.alive = false;
+    for (const q of players.values()) if (q.foe === id) { q.foe = null; tell(q); }
     checkOver();
   }
 
-  const flagsOf = (p) => p.flags | (g.time < p.slowUntil ? 16 : 0) | (g.time < p.safeUntil ? 32 : 0) | (g.time < p.braceUntil ? 64 : 0) | (g.time < p.chargeUntil ? 128 : 0) | (g.time < p.rollUntil ? 256 : 0) | (p.heldBy ? 512 : 0) | (p.kind === 'spear' && p.spears ? 1024 : 0) | (p.carrying ? 2048 : 0);
-  const snapshot = () => g.living().map((p) => [p.id, +p.x.toFixed(2), +p.y.toFixed(2), +p.z.toFixed(2), +p.yaw.toFixed(2), flagsOf(p), KINDS.indexOf(p.kind) * 4 + p.stage, Math.ceil(p.hp / healthOf(p.kind, p.stage) * 100)]);
+  const flagsOf = (p) => p.flags | (g.time < p.slowUntil ? 16 : 0) | (g.time < p.safeUntil ? 32 : 0) | (g.time < p.braceUntil ? 64 : 0) | (g.time < p.chargeUntil ? 128 : 0) | (g.time < p.rollUntil ? 256 : 0) | (p.heldBy ? 512 : 0) | (p.kind === 'spear' && p.spears ? 1024 : 0) | (p.carrying ? 2048 : 0) | (p.covered ? 4096 : 0) | (p.rock ? 8192 : 0);
+  // Leaves out whoever is hidden; row(p) is for their own eyes only.
+  const row = (p) => [p.id, +p.x.toFixed(2), +p.y.toFixed(2), +p.z.toFixed(2), +p.yaw.toFixed(2), flagsOf(p), KINDS.indexOf(p.kind) * 4 + p.stage, Math.ceil(p.hp / healthOf(p.kind, p.stage) * 100)];
+  const snapshot = () => g.living().filter((p) => !p.hidden).map(row);
 
-  Object.assign(g, { hurt, shove, clearSpot, addPlayer, spawn, putBack, move, attack, special, step, drop, snapshot, draw, grow, eat, launch, addItem });
+  Object.assign(g, { hurt, shove, clearSpot, addPlayer, spawn, putBack, move, attack, special, step, drop, snapshot, row, draw, grow, eat, launch, addItem });
   g.prey = createPrey(g, rnd, clearSpot);
   g.crocs = createCrocs(g, rnd, emit);
+  g.herd = createStampede(g, rnd, emit);
   g.volcano = createVolcano(g, rnd, emit);
   return g;
 }

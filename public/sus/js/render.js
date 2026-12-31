@@ -4,6 +4,8 @@ const Renderer = (() => {
   let dpr = 1, W = 0, H = 0, zoom = 1;
   // Weaker devices draw at a lower resolution. The time between frames is watched, and the canvas
   // shrinks a step when the game can't keep up, or grows back when there's room to spare.
+  // First person draws through fp/view.js on the canvas below this one, which then only holds the screen effects.
+  let view3d = null;
   const QUALITY = [1, 0.8, 0.65, 0.5];
   let quality = 0, frameMs = 16, lastFrame = 0, qualityT = 0;
   const dropped = [0, 0, 0, 0];
@@ -18,10 +20,14 @@ const Renderer = (() => {
   // A sudden zoom-in on a scare: quick in, slow out.
   let punchAmp = 0, punchT = 0;
   const PUNCH = 0.7;
-  function punch(a) { punchAmp = Math.max(a, punchT > 0 ? punchAmp : 0); punchT = PUNCH; }
+  function punch(a) {
+    if (Client.firstPerson()) return FP.punch(a);
+    punchAmp = Math.max(a, punchT > 0 ? punchAmp : 0); punchT = PUNCH;
+  }
 
   function init() {
     cv = document.getElementById('game');
+    view3d = document.getElementById('view3d');
     g = cv.getContext('2d');
     fog = document.createElement('canvas');
     fg = fog.getContext('2d');
@@ -59,6 +65,7 @@ const Renderer = (() => {
     for (const c of [cv, fog]) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); }
     cv.style.width = W + 'px'; cv.style.height = H + 'px';
     zoom = Math.max(0.55, Math.min(2.2, Math.min(W / 1100, H / 720)));
+    if (window.FP) FP.resize(W, H, dpr);
   }
 
   // A security camera high on a room's wall. Everyone sees whether it is recording, and whether someone is
@@ -98,8 +105,12 @@ const Renderer = (() => {
     g.restore();
   }
 
-  function snapCamera() { if (Client.me) { cam.x = Client.me.x; cam.y = Client.me.y - 20; } }
+  function snapCamera() {
+    if (window.FP) FP.snap();
+    if (Client.me) { cam.x = Client.me.x; cam.y = Client.me.y - 20; }
+  }
   function toScreen(x, y) {
+    if (Client.firstPerson()) return FP.project(x, y);
     const sp = Station.pose, cr = Math.cos(sp.rot), sr = Math.sin(sp.rot);
     const px = (x - cam.x) * zoom + sp.x, py = (y - cam.y) * zoom + sp.y;
     return { x: W / 2 + cr * px - sr * py, y: H / 2 + sr * px + cr * py };
@@ -117,9 +128,12 @@ const Renderer = (() => {
   function draw(dt) {
     t += dt;
     adaptQuality();
+    const inside = !!Client.me && Client.state !== 'menu' && Client.firstPerson();
+    if (inside === view3d.classList.contains('hidden')) { view3d.classList.toggle('hidden', !inside); if (!inside) FP.leave(); }
     if (!Client.me || Client.state === 'menu') return drawMenu(dt);
-    mapImage();
     Station.update(dt);
+    if (inside) return drawInside(dt);
+    mapImage();
     const sp = Station.pose;
     const me = Client.me;
     const baseZoom = zoom;
@@ -181,7 +195,10 @@ const Renderer = (() => {
     }
     // The specimen and its slime trail, sorted in among the players so it can pass in front or behind.
     const spec = Client.spec;
-    const showSpec = spec && onScreen(spec.x, spec.y) && (!me.alive || Client.canSeePoint(spec.x, spec.y, 20));
+    // Its long body lies on the floor under everyone; the raised neck and head are sorted. Only the parts of it in sight.
+    const snakeSeen = spec && spec.body.pts.map((p) => !me.alive || Client.canSeePoint(p.x, p.y, 20));
+    const snakePart = (front) => { g.save(); g.translate(0, 12); drawSnake(g, spec.body, 1, (p) => (p.d < 48) === front && snakeSeen[Math.round(p.d / SNAKE.seg)]); g.restore(); };
+    const showSpec = spec && snakeSeen.some((s) => s);
     if (spec) {
       for (const s of spec.trail) {
         const a = 0.22 * (1 - s.age / 2);
@@ -190,9 +207,10 @@ const Renderer = (() => {
         ellipsePath(g, s.x, s.y, 9, 3.5); g.fill();
       }
     }
+    if (showSpec) snakePart(false);
     let specDrawn = !showSpec;
     for (const p of vis) {
-      if (!specDrawn && p.y > spec.y) { drawSpecimen(g, spec.x, spec.y, spec.facing, t, spec.mode, 1.35); specDrawn = true; }
+      if (!specDrawn && p.y > spec.y) { snakePart(true); specDrawn = true; }
       // Superpower mode: a camouflaged player is just another prop in the room. You see your own
       // a little see-through, with a ring under it so you don't lose yourself.
       if (p.alive && p.camo >= 0) {
@@ -223,7 +241,7 @@ const Renderer = (() => {
       });
       if (p.alive && p.fx & 2) drawShield(p);
     }
-    if (!specDrawn) drawSpecimen(g, spec.x, spec.y, spec.facing, t, spec.mode, 1.35);
+    if (!specDrawn) snakePart(true);
     g.font = '600 12px Inter, "Segoe UI", sans-serif';
     g.textAlign = 'center'; g.textBaseline = 'middle';
     g.lineJoin = 'round';
@@ -247,6 +265,22 @@ const Renderer = (() => {
     KillFX.drawWorld(g, dt);
 
     if (me.alive) drawFog();
+    drawScreen();
+    zoom = baseZoom;
+  }
+
+  // First person: the 3D view, then the same screen effects as from above.
+  function drawInside(dt) {
+    FP.draw(dt);
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, cv.width, cv.height);
+    if (Client.powerOn('xray')) drawXray();
+    drawScreen();
+  }
+
+  // Everything laid over the view: darkened edges, flashes, alarms, arrows and fear.
+  function drawScreen() {
+    const me = Client.me, sp = Station.pose;
     if (me.alive) {
       g.setTransform(dpr, 0, 0, dpr, 0, 0);
       g.drawImage(vignette(), 0, 0, W, H);
@@ -271,10 +305,10 @@ const Renderer = (() => {
       v.addColorStop(0, 'rgba(255,0,0,0)'); v.addColorStop(1, `rgba(255,0,0,${a + 0.15})`);
       g.fillStyle = v; g.fillRect(0, 0, W, H);
     }
-    if (sp.dim > 0) { g.fillStyle = `rgba(0,0,0,${sp.dim})`; g.fillRect(0, 0, W, H); }
+    if (sp.dim > 0 && !Client.firstPerson()) { g.fillStyle = `rgba(0,0,0,${sp.dim})`; g.fillRect(0, 0, W, H); }
+    if (Client.state === 'play' && Client.firstPerson()) drawTaskMarks();
     if (Client.state === 'play' && Client.sab.type) drawSabArrows();
     drawFear();
-    zoom = baseZoom;
   }
 
   // Fear: after a scare, the screen edges throb red in time with a heartbeat, and the picture tears.
@@ -292,6 +326,7 @@ const Renderer = (() => {
       const k = Math.min(1, Client.glitch / 0.3);
       g.setTransform(1, 0, 0, 1, 0, 0);
       const cw = cv.width, ch = cv.height;
+      if (Client.firstPerson()) { g.globalCompositeOperation = 'destination-over'; g.drawImage(view3d, 0, 0, cw, ch); g.globalCompositeOperation = 'source-over'; }
       for (let i = 0; i < 7; i++) {
         const h = (Math.random() * 0.07 + 0.01) * ch, y = Math.random() * (ch - h);
         g.drawImage(cv, 0, y, cw, h, (Math.random() * 2 - 1) * 46 * k * dpr, y, cw, h);
@@ -362,6 +397,7 @@ const Renderer = (() => {
   // A jolt shakes things loose: dust, flakes or grit fall from above (seen from above, a speck that
   // drops onto its own shadow and puffs where it lands), with a few sparks on the ship.
   function debris(s) {
+    if (Client.firstPerson()) return FP.debris(s);
     const space = MAP.theme.space;
     const n = Math.round(60 * s);
     for (let i = 0; i < n; i++) {
@@ -462,12 +498,13 @@ const Renderer = (() => {
     fg.fill();
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.drawImage(fog, 0, 0);
-    if (xray) {
+    if (xray) drawXray();
+  }
+  function drawXray() {
       g.setTransform(dpr, 0, 0, dpr, 0, 0);
       g.fillStyle = 'rgba(70,150,255,0.10)'; g.fillRect(0, 0, W, H);
       g.fillStyle = 'rgba(140,200,255,0.06)';
       for (let y = (t * 40) % 6; y < H; y += 6) g.fillRect(0, y, W, 1.5);
-    }
   }
 
   function drawButton() {
@@ -542,15 +579,43 @@ const Renderer = (() => {
     g.restore();
   }
 
+  // First person has no overview, so a yellow diamond marks each of the player's own tasks: over its panel
+  // when it's ahead, or at the side of the screen for the nearest one out of view.
+  function drawTaskMarks() {
+    const me = Client.me;
+    if (Client.role !== 'crew' || Client.myVent) return;
+    const mark = (x, y, r, a) => {
+      g.globalAlpha = a; g.beginPath(); g.moveTo(x, y - r); g.lineTo(x + r * 0.8, y); g.lineTo(x, y + r); g.lineTo(x - r * 0.8, y); g.closePath();
+      g.fillStyle = '#ffe23c'; g.fill(); g.strokeStyle = 'rgba(20,16,0,0.8)'; g.lineWidth = 2; g.stroke();
+    };
+    let near = null, nd = 1e9;
+    g.save();
+    for (const task of Client.myTasks) {
+      if (task.done) continue;
+      const st = task.station, d = Math.hypot(st.x - me.x, st.y - me.y), s = FP.project(st.x, st.y, 74);
+      const seen = s.front && s.x > 30 && s.x < W - 30;
+      if (d < nd) { nd = d; near = seen ? null : st; }
+      if (!seen || d < 70) continue;
+      const k = Math.min(1, d / 1400);
+      mark(s.x, Math.max(70, Math.min(H - 90, s.y)), 9 - 4 * k, 0.85 - 0.45 * k);
+    }
+    if (near) {
+      const rel = angleTo(Input.look.yaw, Math.atan2(near.y - me.y, near.x - me.x));
+      mark(rel > 0 ? W - 34 : 34, H / 2, 10, 0.6 + 0.3 * Math.sin(t * 4));
+    }
+    g.restore();
+  }
+
   function drawSabArrows() {
     const me = Client.me;
     if (!me.alive) return;
     for (const st of MAP.sabStations) {
       if (!Client.sabStationActive(st)) continue;
-      const s = toScreen(st.x, st.y);
-      if (s.x > 40 && s.x < W - 40 && s.y > 40 && s.y < H - 40) continue;
+      const s = toScreen(st.x, st.y), inside = Client.firstPerson();
+      if ((!inside || s.front) && s.x > 40 && s.x < W - 40 && s.y > 40 && s.y < H - 40) continue;
       const cx = W / 2, cy = H / 2;
-      const a = Math.atan2(s.y - cy, s.x - cx);
+      // (in first person, up on the screen is straight ahead)
+      const a = inside ? Math.atan2(st.y - me.y, st.x - me.x) - Input.look.yaw - Math.PI / 2 : Math.atan2(s.y - cy, s.x - cx);
       const rx = W / 2 - 46, ry = H / 2 - 46;
       const k = Math.min(rx / Math.abs(Math.cos(a) || 1e-6), ry / Math.abs(Math.sin(a) || 1e-6));
       const x = cx + Math.cos(a) * k, y = cy + Math.sin(a) * k;

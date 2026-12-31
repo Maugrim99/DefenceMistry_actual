@@ -3,37 +3,58 @@
   {
    "key": "576536aa3878cbf52156e1a1bdf09b62",
    "name": "9 2 13",
-   "best": 334.98412169172616,
-   "total": 457.98412169172616,
+   "best": 335,
+   "total": 458,
    "kills": 2
   },
   {
    "key": "668343ee37702d2d55e6382f9f8b7feb",
-   "name": "Chadarmod",
-   "best": 568,
-   "total": 968.8945154358238,
-   "kills": 8
+   "name": "muah",
+   "best": 2533.415635812766,
+   "total": 3502.415635812767,
+   "kills": 22
   },
   {
    "key": "9f23bed6a2fcd96f4a88477a8db2a713",
-   "name": "rara",
-   "best": 627.7768979592262,
-   "total": 917.776897959226,
-   "kills": 6
+   "name": "peter",
+   "best": 1990.6706308569478,
+   "total": 2908.6706308569487,
+   "kills": 19
   },
   {
    "key": "7ff462d8bd582130b8d4acfd90270bfb",
    "name": "m99",
    "best": 495,
-   "total": 597.5342770179817,
+   "total": 598,
    "kills": 5
   },
   {
    "key": "1bd06f560aa85cfe1a1fd43ab2308ccf",
-   "name": "are yrr",
-   "best": 62,
-   "total": 62,
-   "kills": 0
+   "name": "HSR layout",
+   "best": 751.1011144582839,
+   "total": 813.101114458284,
+   "kills": 5
+  },
+  {
+   "key": "5ec5a2fe8e9657a0a646155a3bc741ad",
+   "name": "KV Kachhe",
+   "best": 2560.069958916419,
+   "total": 2560.069958916419,
+   "kills": 14
+  },
+  {
+   "key": "64acd9f908f7a9cf4bbcb2424eadef53",
+   "name": "Bames Jond",
+   "best": 1229.7999301979794,
+   "total": 1229.7999301979794,
+   "kills": 8
+  },
+  {
+   "key": "bd0684388ac4a229ac641a2078d92d8a",
+   "name": "Distroyer",
+   "best": 711.6436112732963,
+   "total": 711.6436112732963,
+   "kills": 3
   }
  ]
 }

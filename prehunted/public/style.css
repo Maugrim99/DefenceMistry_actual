@@ -70,6 +70,16 @@ button.main { background: var(--yellow); --edge: var(--yellow-d); }
 #big small { display: block; font-size: .42em; }
 #next { position: fixed; z-index: 4; left: 50%; top: 40%; transform: translateX(-50%); width: min(430px, 90vw); padding: 16px 22px; border-radius: 22px; background: #fffdf5f5; box-shadow: 0 6px 0 #0002; text-align: center; pointer-events: none; }
 #next h2 { margin: 0 0 6px; } #next p { margin: 4px 0; }
+#hiding { position: fixed; z-index: 3; left: 50%; bottom: 92px; transform: translateX(-50%); padding: 5px 16px; border-radius: 14px; background: #2d2118b0; color: #fff; font-weight: 700; white-space: nowrap; pointer-events: none; }
+#hiding.on { background: #2f6b2c; }
+.touching #hiding { bottom: auto; top: 62%; }
+#foe { position: fixed; z-index: 2; width: 0; height: 0; pointer-events: none; }
+#foe i { position: absolute; left: -17px; top: -20px; width: 34px; height: 40px; background: #ff2a38; clip-path: polygon(50% 0, 100% 100%, 50% 74%, 0 100%); filter: drop-shadow(0 0 3px #000); }
+.awards { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; margin: 8px 0 0; padding: 0; list-style: none; }
+.awards li { padding: 7px 10px; border-radius: 14px; background: #f7f0df; font-size: 14px; line-height: 1.3; overflow-wrap: anywhere; }
+.awards li.you { background: #ffe2a6; }
+.awards b, .awards span { display: block; }
+.panel table + h2 { margin-top: 16px; font-size: 20px; }
 #watching { position: fixed; z-index: 3; left: 50%; bottom: 22px; transform: translateX(-50%); padding: 8px 18px; border-radius: 16px; background: #2d2118dd; color: #fff; text-align: center; }
 #aim { position: fixed; z-index: 2; width: 24px; height: 24px; margin: -12px; border: 3px solid #fff; border-radius: 50%; box-shadow: 0 0 0 2px #2d211888, inset 0 0 0 2px #2d211855; pointer-events: none; }
 #aim.on { border-color: #ff3b4e; width: 36px; height: 36px; margin: -18px; }

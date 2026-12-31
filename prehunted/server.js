@@ -9,7 +9,7 @@ const TICK_MS = 50;
 const AWAY_MS = 10000; // someone who drops out mid-match may come back within this time
 const COLORS = ['#ff5a5f', '#35c3f3', '#ffd02e', '#3ddc84', '#c07bff', '#ff9f1c', '#ff7ac8', '#2ee6d6', '#a8e05f', '#7d8cff',
   '#e8b27a', '#00b38a', '#ff6b35', '#9fd8ff', '#d94fd0', '#c9c400', '#8fbf9f', '#f3a6a6', '#8a6bff', '#f4f4ff'];
-const PRIVATE = new Set(['place', 'knock', 'slow']);
+const PRIVATE = new Set(['place', 'knock', 'slow', 'revenge']);
 
 let people = [], nextId = 1, game = null, minutes = S.minutes[1], last = 0, ticks = 0; // people: {id, token, name, color, ws, awayTimer}
 let lanUrls = () => [];
@@ -21,13 +21,13 @@ function broadcast(msg) { const text = JSON.stringify(msg); for (const p of peop
 
 function sendRoom() {
   const list = people.map((p) => ({ id: p.id, name: p.name, color: p.color, online: !!p.ws, playing: !!game && game.players.has(p.id) }));
-  for (const p of online()) send(p, { type: 'room', phase: phase(), you: p.id, hostId: online()[0].id, minutes, people: list, urls: lanUrls(), results: game && game.results });
+  for (const p of online()) send(p, { type: 'room', phase: phase(), you: p.id, hostId: online()[0].id, minutes, people: list, urls: lanUrls(), results: game && game.results, awards: game ? game.awards : [] });
 }
 const round = (v) => +v.toFixed(2);
 function sendWorld(p) {
   send(p, {
     type: 'world', now: game.time, seed: game.seed, players: game.world.players, seconds: game.seconds, bushes: game.bushes.map(round),
-    items: [...game.items.values()].map(({ id, k, x, z }) => ({ id, k, x, z })), meteors: game.volcano.meteors, fires: game.volcano.fires,
+    items: [...game.items.values()].map(({ id, k, x, z }) => ({ id, k, x, z })), meteors: game.volcano.meteors, fires: game.volcano.fires, broken: game.world.broken.map((s) => s.id), alpha: game.alpha,
   });
   const q = game.players.get(p.id);
   if (q && q.alive) { game.putBack(q); if (q.heldBy) send(p, { type: 'held', id: q.id, by: q.heldBy, croc: !!q.croc }); }
@@ -35,7 +35,7 @@ function sendWorld(p) {
 }
 function sendMe(p, q) {
   q.dirty = false;
-  send(p, { type: 'me', kind: q.kind, stage: q.stage, growth: q.growth, hp: Math.ceil(q.hp), score: Math.round(q.score), kills: q.kills, alive: q.alive, out: q.out, next: q.next, backAt: round(q.backAt || 0), spears: q.spears, emptyAt: round(q.emptyAt || 0), attackAt: round(q.attackAt || 0), specialAt: round(q.specialAt || 0), grabUntil: q.carrying ? round(q.grabUntil) : 0 });
+  send(p, { type: 'me', kind: q.kind, stage: q.stage, growth: q.growth, hp: Math.ceil(q.hp), score: Math.round(q.score), kills: q.kills, alive: q.alive, out: q.out, hidden: q.hidden, next: q.next, backAt: round(q.backAt || 0), spears: q.spears, rock: q.rock, chompAt: round(q.chompAt || 0), foe: q.foe, emptyAt: round(q.emptyAt || 0), attackAt: round(q.attackAt || 0), specialAt: round(q.specialAt || 0), grabUntil: q.carrying ? round(q.grabUntil) : 0 });
 }
 function onGame(type, data, to) {
   if (type === 'over') return sendRoom();
@@ -64,6 +64,7 @@ function tick() {
   const msg = { type: 's', now: +game.time.toFixed(3), p: game.snapshot() };
   if (ticks % 2 === 0) msg.a = game.prey.snapshot();
   msg.c = game.crocs.snapshot();
+  const herd = game.herd.snapshot(); if (herd.length) msg.h = herd;
   const text = JSON.stringify(msg);
   const top = ticks % 10 ? null : JSON.stringify({ type: 'top', list: [...game.players.values()].filter((p) => !p.gone).sort((a, b) => b.score - a.score).slice(0, 5).map((p) => [p.id, Math.round(p.score)]), left: game.living().length });
   for (const p of people) {
@@ -72,7 +73,7 @@ function tick() {
     if (q && q.dirty) sendMe(p, q);
     if (top) raw(p, top);
     // On a slow connection, skip an update rather than let them queue up.
-    if (p.ws.bufferedAmount < 24 * 1024) raw(p, text);
+    if (p.ws.bufferedAmount < 24 * 1024) raw(p, q && q.hidden && q.alive ? JSON.stringify({ ...msg, p: [...msg.p, game.row(q)] }) : text);
   }
 }
 setInterval(tick, TICK_MS).unref();
@@ -103,7 +104,8 @@ function leave(p, ws) {
   if (p.ws !== ws) return; // already replaced by a newer connection
   p.ws = null;
   broadcast({ type: 'news', text: `${p.name} left.` });
-  if (phase() === 'playing' && online().length) p.awayTimer = setTimeout(() => forget(p), AWAY_MS);
+  // a refresh keeps your place, and the host stays the host
+  if (online().length) p.awayTimer = setTimeout(() => forget(p), phase() === 'playing' ? AWAY_MS : 4000);
   else forget(p);
   sendRoom();
 }
